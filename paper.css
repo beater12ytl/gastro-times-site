@@ -10,6 +10,7 @@
 .pp-channel .icon{color:var(--red);margin:-.2em 0 0 1px}
 .pp-channel small{display:block;color:var(--muted);font-size:.86rem;margin-top:3px}
 .pp-tools{gap:12px;border-bottom:1px solid var(--line)}
+.pp-feed-label{padding:16px 0;color:var(--red);font-weight:600}
 .pp-tools [role=group]{gap:32px}
 .pp-tools [role=group] button{position:relative;gap:7px;min-height:56px;color:var(--muted)}
 .pp-tools [role=group] [aria-pressed=true]{color:var(--red);font-weight:600}

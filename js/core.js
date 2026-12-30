@@ -97,9 +97,43 @@ const nearButton=(cl='textlink gt-locate')=>btn('geo-start',icon('locate',20)+gt
 const regionNames=['ru','en','es','de','fr'].map(lang=>typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([lang],{type:'region'}):null);
 const regionOf=c=>regionNames[['ru','en','es','de','fr'].indexOf(GTLang)]?.of(c.country)||c.country;
 const cityIndex=new Map(cities.map(c=>[c.key,normalize([c.key,c.name,c.also,c.aliases,c.country,...regionNames.map(n=>n?.of(c.country)),c.country==='US'?'США USA':c.country==='AE'?'ОАЭ UAE Emirates Эмираты':''].join(' '))]));
-const citySearch=()=>`<div class="gt-city-search"><label>${icon('search',18)}<input class="ym-disable-keys" type="search" autocomplete="off" placeholder="${gtL('Город или страна','City or country')}" aria-label="${gtL('Найти город или страну','Search cities or countries')}"></label><small role="status" hidden>${gtL('Нет такого города или страны','No matching city or country')}</small></div>`;
+// The homepage and both navigation menus share an order. Keep the underlying
+// catalogue order intact for defaults such as the map and the route picker.
+const cityCounts=new Map(cities.map(c=>[c.key,0]));
+for(const place of places)cityCounts.set(place.city,cityCounts.get(place.city)+1);
+const cityNames=new Intl.Collator(GTLocale,{sensitivity:'base'});
+const alphabeticalCities=cities.slice().sort((a,b)=>cityNames.compare(a.name,b.name));
+const cityOrders={
+ count:alphabeticalCities.slice().sort((a,b)=>cityCounts.get(b.key)-cityCounts.get(a.key)),
+ name:alphabeticalCities
+};
+let cityOrder='count';
+try{if(sessionStorage.getItem('gt.cityOrder')==='name')cityOrder='name'}catch{}
+function sortCities(order){
+ if(!['count','name'].includes(order)||cityOrder===order)return;
+ cityOrder=order;
+ try{sessionStorage.setItem('gt.cityOrder',order)}catch{}
+ for(const bar of $$('.gt-city-search')){
+  for(const button of $$('[data-action="city-sort"]',bar))button.setAttribute('aria-pressed',String(button.dataset.value===order));
+  const box=bar.parentElement;
+  const list=$('.postcards',box)||box;
+  const links=new Map($$('[data-city-key]',list).map(el=>[el.dataset.cityKey,el]));
+  const fragment=document.createDocumentFragment();
+  for(const c of cityOrders[order]){
+   const anchor=links.get(c.key);
+   if(anchor)fragment.append(anchor);
+  }
+  if(list===box){bar.after(fragment);list.scrollTop=0}
+  else list.append(fragment);
+ }
+}
+const citySearch=()=>`<div class="gt-city-search"><label>${icon('search',18)}<input class="ym-disable-keys" type="search" autocomplete="off" placeholder="${gtL('Город или страна','City or country')}" aria-label="${gtL('Найти город или страну','Search cities or countries')}"></label>
+ <div class="gt-city-order" role="group" aria-label="${gtL('Сортировка городов','Sort cities')}">
+ <button type="button" data-action="city-sort" data-value="count" aria-pressed="${cityOrder==='count'}">${gtL('По числу мест','Most places')}</button>
+ <button type="button" data-action="city-sort" data-value="name" aria-pressed="${cityOrder==='name'}">${gtL('По алфавиту','Alphabetical')}</button>
+ </div><small role="status" hidden>${gtL('Нет такого города или страны','No matching city or country')}</small></div>`;
 const cityTarget=(c,content,cl='')=>link('city/'+c.key,content,cl).replace('<a ','<a data-city-key="'+c.key+'" ');
-const cityLinks=()=>citySearch()+cities.map(c=>cityTarget(c,c.name)).join('');
+const cityLinks=()=>citySearch()+cityOrders[cityOrder].map(c=>cityTarget(c,safe(c.name)+'<span class="gt-city-num">'+cityCounts.get(c.key)+'</span>')).join('');
 function filterCities(input){
  const bar=input.closest('.gt-city-search'),query=normalize(input.value),tokens=query.split(' ').filter(Boolean);
  const exactRegion=countryTerms.get(query);
@@ -190,7 +224,7 @@ function home(){
  <div class="row">${btn('roll',icon('random',23)+gtL('Куда пойдём?',"Where shall we go?"),'btn primary')}${btn('quiz',icon('quiz')+gtL('По настроению',"By mood"),'btn')}</div>${nearButton()}</div>
  <div class="scene">${picture('cafe','',gtL('Карандашный набросок летнего кафе с красным навесом, кофе и круассаном',"Pencil sketch of a café with a red awning, coffee and a croissant"),false)}</div></section>
  <section class="cities" id="cities"><div class="section-head"><h2>${gtL("Выберите город","Choose a city")}</h2><i></i>${link('catalog',gtL('Все места',"All places"),'textlink')}</div>
- ${citySearch()}<div class="postcards">${cities.map(c=>cityTarget(c,`<div class="sketch${c.world?' gt-panorama':''}">${picture(c.art,'',c.name,cities.indexOf(c)>3)}</div><div class="caption"><h3>${c.name}<small class="gt-region">${safe(regionOf(c))}</small></h3><span>${count(places.filter(p=>p.city===c.key).length)}</span></div>`,'postcard')).join('')}</div></section>
+ ${citySearch()}<div class="postcards">${cityOrders[cityOrder].map((c,i)=>cityTarget(c,`<div class="sketch${c.world?' gt-panorama':''}">${picture(c.art,'',c.name,i>3)}</div><div class="caption"><h3>${c.name}<small class="gt-region">${safe(regionOf(c))}</small></h3><span>${count(cityCounts.get(c.key))}</span></div>`,'postcard')).join('')}</div></section>
  <section class="section"><div class="section-head"><h2>${gtL("Подборки редакции","Editors’ collections")}</h2><i></i>${link('collections',gtL('Все подборки',"All collections"),'textlink')}</div>${collectionGrid()}</section>
  ${G.stories.length?`<section class="section"><h2>${gtL("Истории","Stories")}</h2>${G.stories.map(s=>ext(s.url,`<span>${safe(s.disclosure||gtL('Редакция',"From the editors"))}</span> ${safe(s.title)}`,s.disclosure?'sponsor':'compact')).join('')}</section>`:''}`
 }

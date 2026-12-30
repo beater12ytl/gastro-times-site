@@ -146,7 +146,8 @@ const Paper=(()=>{
         ${channel}
       </div>
       <div class="pp-tools">
-       <div role="group" aria-label="${t('Публикации','Posts')}">${action('all',t('Лента','Feed'),'','aria-pressed="true"')}${action('videos',glyph('video',18)+t('Видео','Videos'),'','aria-pressed="false"')}</div>
+       <span class="pp-feed-label">${t('Лента','Feed')}</span>
+       <div hidden role="group" aria-label="${t('Публикации','Posts')}">${action('all',t('Лента','Feed'),'','aria-pressed="true"')}${action('videos',glyph('video',18)+t('Видео','Videos'),'','aria-pressed="false"')}</div>
        ${action('new',glyph('pen',17)+t('Написать','Write'),'pp-write','hidden')}
        <span class="pp-follow">${glyph('check',16)} ${t('Вы подписаны','Following')}</span>
       </div>
@@ -398,11 +399,14 @@ const Paper=(()=>{
           if(!stories.has(p.id))stories.set(p.id,p);
           feed.insertAdjacentHTML('beforeend',article(forReader(stories.get(p.id)),owner));
         }
+        const filters=$('.pp-tools [role=group]',root);
+        filters.hidden=!videoOnly&&![...stories.values()].some(isVideo);
+        $('.pp-feed-label',root).hidden=!filters.hidden;
         offset+=data.items.length;
         if(!feed.childElementCount){
           foot.innerHTML=`<div class="pp-empty">${glyph(videoOnly?'video':'sheet',36)}
             <h2>${videoOnly?t('Видео пока нет','No videos yet'):t('Здесь появятся первые публикации','The first posts will appear here')}</h2>
-            <p>${videoOnly?t('В этом разделе будут все видео канала.','You’ll find all the channel’s videos here.'):owner?t('Напишите заметку, добавьте фотографии или видео.','Write a post, add photos or share a video.'):t('Вы подписаны на Gastro Times. Новые истории редакции будут появляться в этой ленте.','You’re following Gastro Times. New stories from our editors will appear here.')}</p>
+            <p>${videoOnly?t('Здесь собраны опубликованные видео канала.','This section shows the channel’s published videos.'):owner?t('Напишите заметку или добавьте фотографии.','Write a post or add photos.'):t('Вы подписаны на Gastro Times. Новые истории редакции будут появляться в этой ленте.','You’re following Gastro Times. New stories from our editors will appear here.')}</p>
             ${videoOnly?action('all',t('Ко всем публикациям','All posts'),'textlink'):owner?action('new',t('Создать публикацию','Create a post'),'btn primary'):link('collections',t('Подборки редакции','Editors’ picks'),'textlink')}</div>`;
         }else foot.innerHTML=offset<data.total?action('more',t('Показать ещё','Show more'),'btn'):'';
         restoreScroll();
@@ -667,14 +671,17 @@ const Paper=(()=>{
 
     function composer(previous){
       const sendingLabel=previous?t('Сохранить изменения','Save changes'):t('Опубликовать','Publish');
+      // Older Android file choosers offer videos for any multiple input, even
+      // with an image-only accept list. Let those users add photos one at a time.
+      const multiple=window.GTPhone?'':'multiple';
       const d=overlay('pp-editor',previous?t('Редактирование','Edit post'):t('Новая публикация','New post'),`<div class="pp-top"><h2>${previous?t('Изменить пост','Edit post'):t('Новая публикация','New post')}</h2>${closeButton}</div>
         <form class="ym-disable-submit"><label>${t('Заголовок','Title')} <small>${t('по желанию','optional')}</small>
           <input class="ym-disable-keys" type="text" name="title" maxlength="180" value="${safe(previous?.title)}"></label>
-          <label>${t('Текст','Post')}<textarea class="ym-disable-keys" name="body" maxlength="12000" rows="7" placeholder="${t('Напишите заметку или добавьте фото и видео','Write a post or add photos or a video')}">${safe(previous?.body)}</textarea></label>
+          <label>${t('Текст','Post')}<textarea class="ym-disable-keys" name="body" maxlength="12000" rows="7" placeholder="${t('Напишите заметку','Write a post')}">${safe(previous?.body)}</textarea></label>
           <div class="pp-attachments"></div>
-          <label class="pp-upload">${glyph('camera')}${t('Добавить фото или видео','Add photos or a video')}
-            <input id="paper-upload" class="sr" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label>
-          <p class="hint">${t('До трёх фотографий или одно видео MP4 или WebM до 40 МБ.','Up to three photos or one MP4 or WebM video up to 40 MB.')}</p>
+          <label class="pp-upload">${glyph('camera')}${t('Добавить фото','Add photos')}
+            <input id="paper-upload" class="sr" type="file" ${multiple} accept="image/jpeg,image/png,image/webp"></label>
+          <p class="hint">${t('До трёх фотографий в формате JPEG, PNG или WebP.','Up to three photos in JPEG, PNG or WebP format.')}</p>
           <p class="pp-progress" role="status"></p><p class="pp-note" role="alert"></p>
           <div class="row"><button type="submit" class="btn primary">${sendingLabel}</button>${action('close',t('Отмена','Cancel'),'btn')}</div>
         </form>`);
@@ -687,7 +694,7 @@ const Paper=(()=>{
           const thumb=item.type==='video'?`<video muted playsinline preload="metadata" src="${url}#t=0.1"></video>`:`<img src="${url}" alt="">`;
           return `<div class="pp-attach">${thumb}<label>${t('Подпись','Caption')} ${i+1}<input class="ym-disable-keys" type="text" maxlength="256" data-caption="${i}" value="${safe(item.caption)}"></label>${compact('removeMedia','close',t('Убрать вложение ','Remove attachment ')+(i+1),'data-index="'+i+'"')}</div>`;
         }).join('');
-        picker.closest('label').hidden=files.length===3||files[0]?.type==='video';
+        picker.closest('label').hidden=$('.hint',form).hidden=files.length>=3||files[0]?.type==='video';
       }
       function lock(value){
         busy=value;
@@ -707,6 +714,7 @@ const Paper=(()=>{
         clear(files.splice(+remove.dataset.index,1)[0]);dirty=true;redraw();
       };
       form.oninput=e=>{
+        if(e.target===picker)return;
         dirty=true;
         const i=e.target.dataset.caption;
         if(i!==undefined)files[+i].caption=e.target.value;
@@ -715,9 +723,10 @@ const Paper=(()=>{
         const chosen=Array.from(picker.files);picker.value='';
         if(busy||!chosen.length)return;
         notice.textContent='';
-        const video=chosen.some(f=>f.type.startsWith('video/'));
-        if(video&&(chosen.length>1||files.length)||files[0]?.type==='video'){
-          notice.textContent=t('Выберите одно видео без других вложений.','Choose one video with no other attachments.');return;
+        if(files[0]?.type==='video')return;
+        // Validate the entire selection before touching the current draft.
+        if(chosen.some(f=>!['image/jpeg','image/webp','image/png'].includes(f.type))){
+          notice.textContent=t('Поддерживаются фото JPEG, PNG и WebP.','Choose a JPEG, PNG or WebP photo.');return;
         }
         if(files.length+chosen.length>3){notice.textContent=t('В публикации помещается до трёх фотографий.','A post can include up to three photos.');return}
         lock(true);
@@ -725,13 +734,10 @@ const Paper=(()=>{
           for(const [i,input] of chosen.entries()){
             if(!d.open)return;
             if(!input.size)throw Error(t('Файл пуст. Выберите другой.','The file is empty. Choose another file.'));
-            if(video&&!['video/mp4','video/webm'].includes(input.type))throw Error(t('Поддерживаются видео MP4 и WebM.','Choose an MP4 or WebM video.'));
-            if(video&&input.size>40*1024*1024)throw Error(t('Выберите видео размером до 40 МБ.','Choose a video up to 40 MB.'));
-            if(!video&&!['image/jpeg','image/webp','image/png'].includes(input.type))throw Error(t('Поддерживаются фото JPEG, PNG и WebP.','Choose a JPEG, PNG or WebP photo.'));
-            progress.textContent=video?t('Готовим видео…','Preparing video…'):t('Готовим фото ','Preparing photo ')+(i+1)+t(' из ',' of ')+chosen.length+'…';
-            const file=video?input:await compress(input);
+            progress.textContent=t('Готовим фото ','Preparing photo ')+(i+1)+t(' из ',' of ')+chosen.length+'…';
+            const file=await compress(input);
             if(!d.open)return;
-            files.push({file,type:video?'video':'image',preview:URL.createObjectURL(file),caption:''});dirty=true;
+            files.push({file,type:'image',preview:URL.createObjectURL(file),caption:''});dirty=true;
           }
         }catch(e){notice.textContent=problem(e)}
         finally{lock(false);progress.textContent='';if(d.open)redraw()}
@@ -740,17 +746,22 @@ const Paper=(()=>{
         e.preventDefault();
         if(busy||!owner)return;
         const title=form.elements.title.value.trim(),body=form.elements.body.value.trim();
-        if(!body&&!files.length){notice.textContent=t('Добавьте текст, фотографию или видео.','Add text, a photo or a video.');return}
+        if(!body&&!files.length){notice.textContent=t('Добавьте текст или фотографию.','Add text or a photo.');return}
         lock(true);notice.textContent='';
         try{
           const media=[];
           for(const [index,item] of files.entries()){
             if(!d.open||!live())return;
+            // Edits can retain the original published video and its caption.
+            // No new upload or saved photo draft can introduce a video key.
+            const existingVideo=item.type==='video'&&previous&&isVideo(previous)&&
+              files.length===1&&item.key&&item.key===previous.media[0].key&&!item.file;
+            if(!existingVideo&&item.type!=='image')throw Error(t('Поддерживаются фото JPEG, PNG и WebP.','Choose a JPEG, PNG or WebP photo.'));
             if(!item.key){
               progress.textContent=`${t('Загружаем вложение','Uploading attachment')} ${index+1}${t(' из ',' of ')}${files.length}…`;
               item.key=await window.GTCloud.upload(item.file);
             }
-            if(!mediaURL(item))throw Error(t('Не удалось проверить сохранённый файл.','Couldn’t verify the saved file.'));
+            if(!mediaURL(item)||(!existingVideo&&!/\.(jpg|webp|png)$/.test(item.key)))throw Error(t('Не удалось проверить сохранённый файл.','Couldn’t verify the saved file.'));
             media.push({type:item.type,key:item.key,caption:(item.caption||'').trim()});
           }
           if(!d.open||!live())return;
@@ -767,7 +778,7 @@ const Paper=(()=>{
             if(videoOnly&&!isVideo(entry)){await load(true);return}
             if(node)node.outerHTML=article(entry,owner);
           }else{
-            if(videoOnly&&media[0]?.type!=='video'){
+            if(videoOnly){
               videoOnly=false;
               $('[data-paper="all"]',root).setAttribute('aria-pressed','true');
               $('[data-paper="videos"]',root).setAttribute('aria-pressed','false');

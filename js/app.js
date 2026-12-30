@@ -79,6 +79,7 @@ function handleAction(b){
  if(action.startsWith('review-'))return Reviews.action(action,v,b);
  if(action.startsWith('install-'))return Install.action(action);
  switch(action){
+  case 'city-sort':sortCities(v);break;
   case 'cities': {let list=b.nextElementSibling;list.hidden=!list.hidden;b.setAttribute('aria-expanded',!list.hidden);break}
   case 'close':dialog.close();break;
   case 'menu':popup(`<nav class="phone">${brand()}<div class="gt-phone-tools">${nearButton()}${btn('account',Account.logged()?gtL('Мой профиль',"My profile"):gtL('Войти',"Sign in"),'textlink')}</div>${GTPrefs.button('phone')}${Install.link()}<div class=phone-cities>${cityLinks()}</div>${link('catalog',gtL('Все места',"All places"))}${link('collections',gtL('Подборки',"Collections"))}${link('routes/'+(activeCity||cities[0].key),gtL('Маршруты',"Routes"))}${link('map/'+(activeCity||cities[0].key),gtL('Карта',"Map"))}${link('passport',gtL('Гастрономический паспорт',"Food passport"))}${link('about',gtL('О гиде',"About the guide"))}${telegram()}</nav>`);break;
@@ -128,7 +129,7 @@ document.addEventListener('submit',e=>{
  if(e.target.id==='global')navigate('catalog',{q:$('#global input').value})
 });
 document.addEventListener('input',e=>{
- if(e.target.closest('.gt-city-search'))filterCities(e.target);
+ if(e.target.matches('.gt-city-search input'))filterCities(e.target);
  if(e.target.closest('#global'))searchResults();
  if(e.target.matches('#filters input'))refresh(true)
 });

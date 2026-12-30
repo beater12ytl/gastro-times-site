@@ -190,8 +190,12 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
       (gallery?`<section class="section">${section(t('Фотографии','Photos','Fotos','Fotos','Photos'))}<div class="cards">${gallery}</div></section>`:'');
   }
   function home(){
+    const counts=new Map(cities.map(c=>[c.key,0]));
+    for(const p of places)counts.set(p.city,counts.get(p.city)+1);
+    const names=new Intl.Collator(seo.lang,{sensitivity:'base'});
+    const ordered=cities.slice().sort((a,b)=>counts.get(b.key)-counts.get(a.key)||names.compare(a.name,b.name));
     return `<section class="hero"><div class="copy"><div class="eyebrow">${t('Ресторанный гид','Restaurant guide','Guía de restaurantes','Restaurantführer','Guide des restaurants')}</div><h1>${t('У каждого города<br><em>свой вкус</em>','Every city has<br><em>its own flavour</em>','Cada ciudad tiene<br><em>su propio sabor</em>','Jede Stadt<br><em>schmeckt anders</em>','Chaque ville a<br><em>sa propre saveur</em>')}</h1><p>${count(places.length)} ${t('в','in','en','in','dans')} ${seo.cityCount}. ${t('От завтрака до ужина.','From breakfast to dinner.','Del desayuno a la cena.','Vom Frühstück bis zum Abendessen.','Du petit déjeuner au dîner.')}</p><div class="row">${link('catalog',placesLabel,'btn primary')}${link('collections',groupsLabel,'btn')}</div></div><div class="scene">${picture('cafe',t('Летнее кафе с красным навесом','A pavement café with a red awning','Terraza de un café con toldo rojo','Straßencafé mit roter Markise','Terrasse de café avec un store rouge'),'',false)}</div></section>
-<section class="cities" id="cities">${section(t('Выберите город','Choose a city','Elige una ciudad','Stadt auswählen','Choisissez une ville'))}<div class="postcards">${cities.map(c=>`<a class="postcard" href="${pathFor('city/'+c.key)}"><div class="sketch">${picture(c.art,'')}</div><div class="caption"><h3>${escape(c.name)}</h3><span>${count(cityPlaces(c).length)}</span></div></a>`).join('')}</div></section>
+<section class="cities" id="cities">${section(t('Выберите город','Choose a city','Elige una ciudad','Stadt auswählen','Choisissez une ville'))}<div class="postcards">${ordered.map(c=>`<a class="postcard" href="${pathFor('city/'+c.key)}"><div class="sketch">${picture(c.art,'')}</div><div class="caption"><h3>${escape(c.name)}</h3><span>${count(counts.get(c.key))}</span></div></a>`).join('')}</div></section>
 <section class="section">${section(groupsLabel)}${groups()}</section>${categoriesNav()}`;
   }
   const paperByline=story=>`<div class="pp-byline"><strong>${escape(guide.title)}</strong><time datetime="${story.published}">${escape(story.date)}</time></div>`;
