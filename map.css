@@ -1,0 +1,21 @@
+/* Atlas pigments use separate light and dark palettes. Grade only street tiles. */
+.pvmap .pvmap-tiles:not(.pvmap-local){
+  filter:saturate(.55) sepia(.17) contrast(.93);
+  opacity:.94;
+}
+[data-theme=dark] .pvmap .pvmap-tiles:not(.pvmap-local){
+  filter:invert(.93) hue-rotate(174deg) saturate(.54) brightness(1.09);
+}
+.pvmap .pvmap-tiles.pvmap-local,
+[data-theme=dark] .pvmap .pvmap-tiles.pvmap-local{
+  filter:none;
+  opacity:1;
+}
+.pvmap .pvmap-atlas{
+  position:absolute;
+  top:0;
+  left:0;
+  max-width:none;
+  display:block;
+  pointer-events:none;
+}

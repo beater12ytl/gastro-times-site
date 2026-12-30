@@ -200,11 +200,11 @@
       name=t('Карта заведений','Restaurant map','Mapa de restaurantes','Restaurantkarte','Carte des restaurants');
       title=t('Карта ресторанов и кафе в ','Map of restaurants and cafés in ','Mapa de restaurantes y cafés en ',
         'Karte mit Restaurants und Cafés in ','Carte des restaurants et cafés dans ')+cityCount;
-      description=t('Выберите город и найдите кафе, рестораны и пекарни на карте. Сравните цены и посмотрите, что попробовать рядом с вами.',
-        'Choose a city to see restaurants, cafés and bakeries on the map. Find nearby places, compare prices and decide what to order.',
-        'Elige una ciudad para ver restaurantes, cafeterías y panaderías en el mapa. Compara precios y descubre qué probar cerca de ti.',
-        'Wähle eine Stadt und entdecke Restaurants, Cafés und Bäckereien auf der Karte. Vergleiche Preise und finde Spezialitäten in deiner Nähe.',
-        'Choisissez une ville pour repérer les restaurants, cafés et boulangeries sur la carte. Comparez les prix et les spécialités à deux pas de vous.');
+      description=t('Найдите рестораны и кафе на карте мира. Приблизьте страну или город, выберите кухню и цены, посмотрите адреса и блюда рядом с вами.',
+        'Explore restaurants and cafés on the world map. Zoom in on a country or city, filter by cuisine and price, and find places to eat near you.',
+        'Explora restaurantes y cafeterías en el mapa mundial. Elige un país o una ciudad y filtra por precio y tipo de cocina para comer cerca de ti.',
+        'Entdecke Restaurants und Cafés auf der Weltkarte. Wähle ein Land oder eine Stadt und filtere nach Küche und Preis, um Lokale in der Nähe zu finden.',
+        'Explorez les restaurants et cafés sur la carte du monde. Choisissez un pays ou une ville, puis filtrez par cuisine et par prix pour trouver une table à proximité.');
     }else if(path==='routes'){
       type='CollectionPage';
       name=t('Гастрономические маршруты','Food walks','Paseos gastronómicos','Kulinarische Spaziergänge','Balades gourmandes');

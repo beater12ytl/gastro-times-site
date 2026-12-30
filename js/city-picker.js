@@ -3,6 +3,7 @@
 // form control, so keyboard navigation and a change of city follow the same path.
 const GuideChoice=(()=>{
  const cityField=k=>k==='city'||k==='chooseCity';
+ const walksIn=key=>GTUI.routeCount(GTLang,routeCounts.get(key));
  let panel;
  function close(){
   if(!panel?.open)return false;
@@ -14,26 +15,30 @@ const GuideChoice=(()=>{
   if(!field)return;
   const label=select.selectedOptions[0]?.textContent||'';
   $('.gt-choice-value',field).textContent=label;
+  const number=$('.gt-item-count',field);
+  if(number)number.textContent=walksIn(select.value);
   field.classList.toggle('set',!!select.value);
-  $('button',field).setAttribute('aria-label',$('.gt-choice-caption',field).textContent+' · '+label);
+  $('button',field).setAttribute('aria-label',$('.gt-choice-caption',field).textContent+' · '+label+(number?' · '+number.textContent:''));
  }
  function field(k,title,options,value,markup){
   if(!cityField(k)&&k!=='geoAddress'&&(!['cuisine','tag'].includes(k)||options.length<10))
    return '<label class="field '+(value?'set':'')+'"><span>'+title+'</span>'+markup+icon('down',15)+'</label>';
   const text=options.find(([id])=>String(id)===String(value))?.[1]||options[0][1];
   const control=markup.replace('<select ','<select hidden ');
+  const number=k==='chooseCity'&&/^routes?\//.test(current)&&routeCounts.has(value)?walksIn(value):'';
   return '<div class="field gt-choice-field'+(value?' set':'')+'"><span class="gt-choice-caption">'+title+'</span>'+control+
-    '<button type="button" class="gt-choice-open" data-action="pick-field" aria-haspopup="dialog" aria-label="'+safe(title+' · '+text)+'">'+
-    icon('search',17)+'<b class="gt-choice-value">'+safe(text)+'</b>'+icon('down',15)+'</button></div>';
+    '<button type="button" class="gt-choice-open" data-action="pick-field" aria-haspopup="dialog" aria-label="'+safe(title+' · '+text+(number?' · '+number:''))+'">'+
+    icon('search',17)+'<b class="gt-choice-value">'+safe(text)+'</b>'+(number?'<small class="gt-item-count">'+number+'</small>':'')+icon('down',15)+'</button></div>';
  }
- function row(c,total=cityCounts.get(c.key)){
-  return '<span class="gt-city-text"><b>'+safe(c.name)+'</b><small>'+safe(regionOf(c))+'</small></span><small class="gt-item-count">'+count(total)+'</small>';
+ function row(c,totals){
+  const number=totals===routeCounts?walksIn(c.key):count((totals||cityCounts).get(c.key));
+  return '<span class="gt-city-text"><b>'+safe(c.name)+'</b><small>'+safe(regionOf(c))+'</small></span><small class="gt-item-count">'+number+'</small>';
  }
  function options(current,all,quizStep=false,totals=null){
   const choice=(value,body)=>'<button type="button" class="gt-choice-item" '+(value?'data-city-key="'+safe(value)+'"':'data-city-all')+
     (value===current?' aria-current="true"':'')+(quizStep?' data-action="answer"':' data-pick')+' data-value="'+safe(value)+'">'+body+'</button>';
-  const order=totals&&cityOrder==='count'?alphabeticalCities.slice().sort((a,b)=>totals.get(b.key)-totals.get(a.key)):cityOrders[cityOrder];
-  return (all?choice('',safe(all)):'')+order.map(c=>choice(c.key,row(c,totals?.get(c.key)??cityCounts.get(c.key)))).join('');
+  const order=orderedCities(cityOrder,totals);
+  return (all?choice('',safe(all)):'')+order.map(c=>choice(c.key,row(c,totals))).join('');
  }
  function quizCities(current){
   return '<div class="gt-quiz-cities">'+citySearch()+'<div class="gt-choice-list" data-city-list>'+options(current,gtL('Все города','All cities'),true)+'</div></div>';
@@ -44,9 +49,10 @@ const GuideChoice=(()=>{
   const title=map?gtL('Карта заведений','Restaurant map'):gtL('Гастрономические маршруты','Food walks');
   const lead=map?gtL('Выберите город, чтобы посмотреть заведения на карте.','Choose a city to see places on the map.'):
     gtL('Выберите город для прогулки с остановками в кафе и ресторанах.','Choose a city for a walk with stops at cafés and restaurants.');
-  return heading(G.title,title,lead)+'<section class="cities gt-directory">'+citySearch()+
-    '<div class="gt-directory-list" data-city-list>'+cityOrders[cityOrder].map((c,i)=>{
-      const label=picture(c.art,'gt-city-mini','',i>5)+row(c)+icon('down',15);
+  const walks=section==='routes',totals=walks?routeCounts:cityCounts;
+  return heading(G.title,title,lead)+'<section class="cities gt-directory">'+citySearch(true,walks)+
+    '<div class="gt-directory-list" data-city-list>'+orderedCities(cityOrder,totals).map((c,i)=>{
+      const label=picture(c.art,'gt-city-mini','',i>5)+row(c,totals)+icon('down',15);
       return link(section+'/'+c.key,label,'gt-directory-item',filters).replace('<a ','<a data-city-key="'+c.key+'" ');
     }).join('')+'</div></section>';
  }
@@ -54,12 +60,13 @@ const GuideChoice=(()=>{
   close();
   const field=button.closest('.gt-choice-field'),select=$('select',field);
   const city=cityField(select.name);
+  const walks=city&&!!select.closest('.city-jump[data-path="routes"]');
   const title=city?gtL('Выберите город','Choose a city'):$('.gt-choice-caption',field).textContent;
-  const search=city?citySearch():'<div class="gt-option-search"><label>'+icon('search',18)+
+  const search=city?citySearch(true,walks):'<div class="gt-option-search"><label>'+icon('search',18)+
     '<input type="search" autocomplete="off" class="ym-disable-keys" placeholder="'+safe(gtL('Поиск','Search'))+'" aria-label="'+safe(title)+'"></label>'+
     '<small role="status" hidden>'+gtL('Совпадений нет','No matches')+'</small></div>';
   const all=select.options[0]?.value===''?select.options[0].textContent:'';
-  let totals=null;
+  let totals=walks?routeCounts:null;
   const collection=select.closest('[data-collection="1"]');
   if(collection){
    totals=new Map(cities.map(c=>[c.key,0]));

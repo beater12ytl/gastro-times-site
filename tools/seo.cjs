@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const createGuideSeo=require('../js/seo.js');
+const {routeCount}=require('../js/ui.js');
 const locales=['ru','en','es','de','fr'];
 const nativeNames={ru:'Русский',en:'English',es:'Español',de:'Deutsch',fr:'Français'};
 const origin='https://gastrotimes.site/';
@@ -145,6 +146,7 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
   for(const r of routes)groupedRoutes.get(r.city).push(r);
   const cityPlaces=c=>groupedPlaces.get(c.key);
   const cityRoutes=c=>groupedRoutes.get(c.key);
+  const walksIn=c=>routeCount(lang,cityRoutes(c).length);
   // Match the default order in js/core.js on every public city directory.
   const names=new Intl.Collator(lang,{sensitivity:'base'}),regions=new Intl.DisplayNames([lang],{type:'region'});
   const ordered=cities.slice().sort((a,b)=>cityPlaces(b).length-cityPlaces(a).length||names.compare(a.name,b.name));
@@ -197,12 +199,16 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
       (gallery?`<section class="section">${section(t('Фотографии','Photos','Fotos','Fotos','Photos'))}<div class="cards">${gallery}</div></section>`:'');
   }
   function directory(meta){
-    const items=ordered.map((c,i)=>{
+    const walks=meta.path==='routes';
+    const directoryCities=walks?ordered.slice().sort((a,b)=>cityRoutes(b).length-cityRoutes(a).length):ordered;
+    const items=directoryCities.map((c,i)=>{
       // Map views are interactive query URLs, never standalone sitemap entries.
       const href=meta.path==='map'?pathFor('')+'?'+new URLSearchParams({page:'map/'+c.key}):pathFor('routes/'+c.key);
-      return `<a class="gt-directory-item" href="${href}">${picture(c.art,'','gt-city-mini',i>5)}<span class="gt-city-text"><b>${escape(c.name)}</b><small>${escape(regions.of(c.country))}</small></span><small class="gt-item-count">${count(cityPlaces(c).length)}</small></a>`;
+      return `<a class="gt-directory-item" href="${href}">${picture(c.art,'','gt-city-mini',i>5)}<span class="gt-city-text"><b>${escape(c.name)}</b><small>${escape(regions.of(c.country))}</small></span><small class="gt-item-count">${walks?walksIn(c):count(cityPlaces(c).length)}</small></a>`;
     }).join('');
-    return head(guide.title,meta.name,meta.description)+'<section class="cities gt-directory"><div class="gt-directory-list">'+items+'</div></section>';
+    const directory='<section class="cities gt-directory"><div class="gt-directory-list">'+items+'</div></section>';
+    return head(guide.title,meta.name,meta.description)+(walks?directory:
+      '<details><summary>'+t('Выберите город','Choose a city','Elige una ciudad','Stadt auswählen','Choisissez une ville')+'</summary>'+directory+'</details>');
   }
   function home(){
     return `<section class="hero"><div class="copy"><div class="eyebrow">${t('Ресторанный гид','Restaurant guide','Guía de restaurantes','Restaurantführer','Guide des restaurants')}</div><h1>${t('У каждого города<br><em>свой вкус</em>','Every city has<br><em>its own flavour</em>','Cada ciudad tiene<br><em>su propio sabor</em>','Jede Stadt<br><em>schmeckt anders</em>','Chaque ville a<br><em>sa propre saveur</em>')}</h1><p>${count(places.length)} ${t('в','in','en','in','dans')} ${seo.cityCount}. ${t('От завтрака до ужина.','From breakfast to dinner.','Del desayuno a la cena.','Vom Frühstück bis zum Abendessen.','Du petit déjeuner au dîner.')}</p><div class="row">${link('catalog',placesLabel,'btn primary')}${link('collections',groupsLabel,'btn')}</div></div><div class="scene">${picture('cafe',t('Летнее кафе с красным навесом','A pavement café with a red awning','Terraza de un café con toldo rojo','Straßencafé mit roter Markise','Terrasse de café avec un store rouge'),'',false)}</div></section>
@@ -251,11 +257,13 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
       case 'paper':return paperContents(meta);
       case 'collection':return head(groupsLabel,meta.name,byCollection.get(key).text)+rows(seo.inCollection(key));
       case 'map':return directory(meta);
-      case 'routes':return !key?directory(meta):head(guide.title,meta.name,meta.description)+
+      case 'routes':return !key?directory(meta):head(guide.title+' · '+walksIn(c),meta.name,meta.description)+
         `<div class="itineraries">${cityRoutes(c).map(r=>trip(r)).join('')}</div>`;
       case 'route':{
         const r=byRoute.get(key);
-        return head(r.kind+' · '+byCity.get(r.city).name,r.title)+`<div class="itineraries single">${trip(r,true)}</div>`;
+        const town=byCity.get(r.city);
+        return head(r.kind+' · '+town.name,r.title)+link('routes/'+r.city,town.name+' · '+walksIn(town),'textlink')+
+          `<div class="itineraries single">${trip(r,true)}</div>`;
       }
       case 'about':{
         const intro=t('Gastro Times («Гастротаймс») — гастрономический гид по ресторанам, кафе и пекарням. В гиде '+count(places.length)+' в '+seo.cityCount+'.',

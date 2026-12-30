@@ -15,12 +15,13 @@ function navigate(path='',query={}){go(linkURL(path,query))}
 function go(href){
  if(dialog.open)dialog.close();
  const cityQuery=$('.gt-city-search input',main)?.value||'';
- history.replaceState({...history.state,cityQuery,scroll:window.scrollY},'');
+ history.replaceState({...history.state,cityQuery,scroll:window.scrollY,...WorldGuide.historyView()},'');
  try{history.pushState({scroll:0},'',href)}catch{location.assign(href);return}
  render();
  if(!dialog.open){main.tabIndex=-1;main.focus({preventScroll:true})}
 }
 function render(scroll=0){
+ WorldGuide.destroy();
  GuideChoice.close();
  Paper.destroy();
  Gallery.destroy();
@@ -37,8 +38,8 @@ function render(scroll=0){
  else if(kind==='city'&&cityOf(id))content=catPage(id);
  else if(kind==='catalog')content=catPage('');
  else if(kind==='category'&&+id>0&&categories[id])content=catPage('',+id);
- else if((kind==='map'||kind==='routes')&&!id)content=GuideChoice.directory(kind);
- else if(kind==='map'&&cityOf(id))content=catPage(id,null,true);
+ else if(kind==='routes'&&!id)content=GuideChoice.directory(kind);
+ else if(kind==='map'&&(!id||cityOf(id)))content=WorldGuide.page(id||'');
  else if(kind==='routes'&&cityOf(id)||kind==='route'&&route)content=routesPage(kind==='route'?route.city:id,kind==='route'?route:null);
  else if(kind==='collections')content=heading(gtL('Идеи для прогулки',"Ideas for a walk"),gtL('Подборки редакции',"Editors’ collections"))+collectionGrid();
  else if(kind==='collection'&&s)content=collectionPage(s);
@@ -61,6 +62,7 @@ function render(scroll=0){
  if(kind==='route'&&route)mountWalk(route);
  Reviews.mount();
  refresh();updateBadges();
+ if(kind==='map'&&$('#gt-atlas'))WorldGuide.mount();
  const headingText=kind==='profile'?gtL('Профиль','Profile'):$('h1',main)?.textContent;
  document.title=(kind&&headingText?headingText:gtL('Гастрономический гид',"Restaurant guide"))+' · '+G.title;
  if(window.GTSeo)GTSeo.update(current,params);
@@ -105,8 +107,8 @@ function handleAction(b){
   case 'prefs':GTPrefs.open();break;
   case 'search':search();break;
   case 'filters':$('#filters').classList.toggle('expanded');b.setAttribute('aria-expanded',$('#filters').classList.contains('expanded'));break;
-  case 'switch':switchPage();break;
-  case 'clear':navigate($('#filters').dataset.fixed?(current.startsWith('map/')?'map/':'city/')+$('#filters').dataset.fixed:'catalog');break;
+  case 'switch':if(current==='map')WorldGuide.list();else switchPage();break;
+  case 'clear':if($('#gt-atlas')){WorldGuide.clear();break}navigate($('#filters').dataset.fixed?(current.startsWith('map/')?'map/':'city/')+$('#filters').dataset.fixed:'catalog');break;
   case 'more':pageLimit+=12;history.replaceState({...history.state,limit:pageLimit},'');displayMore();break;
   case 'visit':case 'save':Account.change(b,action,v);break;
   case 'share':share(v);break;
@@ -166,7 +168,7 @@ document.addEventListener('change',e=>{
   return;
  }
  if(e.target.matches('#filters select')){
-  if(e.target.name==='city'||!$('#filters').dataset.fixed&&e.target.name==='cat'){
+  if(!$('#gt-atlas')&&(e.target.name==='city'||!$('#filters').dataset.fixed&&e.target.name==='cat')){
     const f=filterValues(),path=f.cat?'category/'+f.cat:'catalog';delete f.cat;
     if(e.target.name==='city'){
       f.cuisine='';f.tag='';

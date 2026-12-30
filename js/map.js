@@ -3,7 +3,7 @@
   'use strict';
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
   const world = z => 256 * 2 ** z;
-  const minZ = 3, maxZ = 19;
+  const maxZ = 19;
   const latY = lat => (1 - Math.asinh(Math.tan(clamp(lat, -85.051, 85.051) * Math.PI / 180)) / Math.PI) / 2;
   const yLat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
   const rub = new Intl.NumberFormat(GTLocale);
@@ -17,22 +17,37 @@
   // Merge colliding symbols at the current zoom. The underlying coordinates
   // never move, even for different venues sharing the same building.
   function groupPoints(points, size) {
-    const groups = [];
-    for (const p of points) {
-      let g = {x:p.x, y:p.y, items:[p]};
-      for (;;) {
-        const i = groups.findIndex(q => Math.abs(q.x-g.x)*size < 43 && Math.abs(q.y-g.y)*size < 43);
-        if (i < 0) break;
-        const q = groups.splice(i,1)[0], n = g.items.length, m = q.items.length;
-        g = { x:(g.x*n+q.x*m)/(n+m), y:(g.y*n+q.y*m)/(n+m), items:q.items.concat(g.items) };
+    // Limit collision checks to adjacent marker cells, including at street zoom.
+    // Reuse the larger array when merging 10,000 points into world-scale groups.
+    const cells=new Map(), gap=size<480?36:43;
+    const index=(x,y)=>x+y*8388608;
+    for(const p of points){
+      let g={x:p.x,y:p.y,items:[p]};
+      for(;;){
+        const x=Math.floor(g.x*size/gap),y=Math.floor(g.y*size/gap);
+        let hit=null;
+        for(let i=x-1;i<=x+1&&!hit;i++)for(let j=y-1;j<=y+1;j++){
+          const q=cells.get(index(i,j));
+          if(q&&Math.abs(q.x-g.x)*size<gap&&Math.abs(q.y-g.y)*size<gap){hit=q;break}
+        }
+        if(!hit){g.key=index(x,y);cells.set(g.key,g);break}
+        cells.delete(hit.key);
+        const n=g.items.length,m=hit.items.length;
+        g.x=(g.x*n+hit.x*m)/(n+m);g.y=(g.y*n+hit.y*m)/(n+m);
+        const big=m>=n?hit.items:g.items,small=m>=n?g.items:hit.items;
+        big.push(...small);g.items=big;
       }
-      groups.push(g);
     }
-    return groups;
+    return Array.from(cells.values());
   }
-  window.makeMap = function makeMap(container, places, selectedId, onOpen, picker=null, track=null) {
+  window.makeMap = function makeMap(container, places, selectedId, onOpen, picker=null, track=null, explore=null) {
+    let minZ=3;
+    const worldZoom=()=>Math.log2(Math.max(186,Math.min(w-46,(h-35)*2.02))/256);
+    // Fractional scales are drawn locally. Street tiles require integral zoom levels.
+    const level=z=>clamp(z>5?Math.round(z):z,minZ,maxZ);
     const root = node('div','pvmap');
     container.replaceChildren(root);
+    if(explore)root.classList.add('pvmap-explore');
     const points = places.filter(p => p.lat!=null && p.lng!=null && Number.isFinite(+p.lat) && Number.isFinite(+p.lng))
       .map((p,i) => ({p,i,x:(180+Number(p.lng))/360,y:latY(Number(p.lat))}));
     if (!points.length) {
@@ -119,11 +134,26 @@
         }
       }
     }
-    const updateStatus = () => {
-      const offline = !web || !navigator.onLine || failed;
+    let usingAtlas=false;
+    const paletteObserver=new MutationObserver(()=>{if(usingAtlas)schedule()});
+    paletteObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+    controller.signal.addEventListener('abort',()=>paletteObserver.disconnect(),{once:true});
+    const updateStatus = local => {
+      if(local!==usingAtlas){
+        usingAtlas=local;
+        tiles.classList.toggle('pvmap-local',local);
+        // Walk traces still use OpenStreetMap data even over the world atlas.
+        attribution.textContent=local&&!trace?'Natural Earth':'© OpenStreetMap contributors';
+        attribution.href=local&&!trace?'https://www.naturalearthdata.com/':'https://www.openstreetmap.org/copyright';
+        if(!local){
+          tiles.querySelector('.pvmap-atlas')?.remove();
+          failed=false;
+        }
+      }
+      const offline = !local && (!web || !navigator.onLine || failed);
       status.hidden = !offline;
       attribution.hidden = offline && !trace;
-      hint.textContent = trace?gtL('Карта недоступна. Показан путь.','Map unavailable. Showing the walking path.'):picker?gtL('Нет карты. Выберите адрес ниже.',"Map unavailable. Choose an address below."):gtL('Карта недоступна. Показаны места.',"Map unavailable. Showing pins only.");
+      if(offline)hint.textContent = trace?gtL('Карта недоступна. Показан путь.','Map unavailable. Showing the walking path.'):picker?gtL('Нет карты. Выберите адрес ниже.',"Map unavailable. Choose an address below."):gtL('Карта недоступна. Показаны места.',"Map unavailable. Showing pins only.");
       return offline;
     };
     function removeImage(img) {
@@ -131,8 +161,11 @@
       img.remove();
     }
     function drawTiles(ox,oy,s) {
-      const offline = updateStatus(), desired = new Set();
-      if (!offline && visible && document.visibilityState !== 'hidden') {
+      const local=z<6&&typeof window.GTAtlas==='function';
+      const offline=updateStatus(local), desired=new Set();
+      if(local) {
+        window.GTAtlas(tiles,ox,oy,w,h,s);
+      } else if (!offline && visible && document.visibilityState !== 'hidden') {
         const rect=stage.getBoundingClientRect();
         const l=Math.max(0,-rect.left), t=Math.max(0,-rect.top);
         const r=Math.min(w,innerWidth-rect.left), b=Math.min(h,innerHeight-rect.top);
@@ -160,8 +193,14 @@
       frame=0;
       if (dead || !w || !h) return;
       const s=world(z);
-      cx=clamp(cx,w/(2*s),1-w/(2*s));
-      cy=clamp(cy,h/(2*s),1-h/(2*s));
+      // Leave space for edge markers (Auckland is close to the date line).
+      const margin=explore?24:0;
+      const bound=(v,pixels,center)=>s<=pixels-2*margin?center:clamp(v,(pixels/2-margin)/s,1-(pixels/2-margin)/s);
+      cx=bound(cx,w,.5);cy=bound(cy,h,.5);
+      if(explore){
+        root.classList.toggle('pvmap-far',s<480);
+        root.dataset.zoom=z.toFixed(2);
+      }
       const ox=Math.round(cx*s-w/2), oy=Math.round(cy*s-h/2);
       stage.style.backgroundPosition=(-ox%100)+'px '+(-oy%100)+'px';
       drawTiles(ox,oy,s);
@@ -176,6 +215,7 @@
         if(active) groups.push({x:active.x,y:active.y,items:[active]});
       }
       const keys = new Set();
+      const names=explore&&z<8&&(explore.country||z>3)?[]:null;
       for (const g of groups) {
         const x=Math.round(g.x*s)-ox, y=Math.round(g.y*s)-oy;
         if (x<0 || y<0 || x>w || y>h) continue;
@@ -186,9 +226,24 @@
           const n=g.items.length, label=n===1?g.items[0].p.name:gtL('Показать места рядом (',"Show nearby places (")+n+')';
           el=button(label,n===1?'pvmap-pin':'pvmap-group',n===1?'':String(n),e=>{
             keyboardOrigin=e.detail===0?el:null;
-            n===1?showPlace(g.items[0]):showList(g);
+            if(n===1)showPlace(g.items[0]);
+            else if(explore&&z<15&&g.items.some(q=>q.x!==g.items[0].x||q.y!==g.items[0].y)){
+              fit(g.items,true);
+              if(keyboardOrigin)stage.focus({preventScroll:true});
+            }else showList(g);
           });
           el.dataset.count=String(n);
+          if(explore&&n>1){
+            const key=g.items[0].p.city;
+            if(g.items.every(q=>q.p.city===key)){
+              const city=cityOf(key)?.name;
+              if(city){
+                el.dataset.locality=city;
+                el.title=city+' · '+count(n);
+                el.setAttribute('aria-label',el.title);
+              }
+            }
+          }
           if(trace&&n===1){
             el.textContent=String(g.items[0].i+1);
             el.setAttribute('aria-label',el.textContent+' · '+label);
@@ -198,8 +253,24 @@
         }
         el.classList.toggle('pvmap-current',g.items[0]===active);
         el.style.left=x+'px'; el.style.top=y+'px';
+        if(names)names.push({el,x,y});
+        else if(el.hasAttribute('data-caption'))el.removeAttribute('data-caption');
       }
       for (const [k,v] of symbols) if (!keys.has(k)) {v.remove();symbols.delete(k);}
+      // Add city names at country level only where they fit between markers.
+      if(names){
+        const labels=[];
+        for(const pin of names){
+          const {el,x,y}=pin,name=el.dataset.locality;
+          if(!name)continue;
+          const half=7+4.4*name.length;
+          const free=x>half&&x<w-half&&y<h-64&&!(x>w-65-half&&y<145)
+            && !names.some(q=>q!==pin&&Math.abs(q.x-x)<half+21&&Math.abs(q.y-y-33)<33)
+            && !labels.some(q=>Math.abs(q.x-x)<half+q.half&&Math.abs(q.y-y)<25);
+          if(free){labels.push({x,y,half});el.dataset.caption=name}
+          else el.removeAttribute('data-caption');
+        }
+      }
       plus.disabled=z>=maxZ; minus.disabled=z<=minZ;
       const lat=yLat(cy), mpp=40075016.686*Math.cos(lat*Math.PI/180)/s;
       if(fix){
@@ -224,12 +295,16 @@
       hide();
       selected(false);
       fitted=arr===points;
+      if(fitted&&explore?.world){
+        z=minZ;cx=.5;cy=.437;schedule();return;
+      }
       const framePoints=trace&&fitted?trace.concat(arr):arr;
       const xs=framePoints.map(q=>q.x), ys=framePoints.map(q=>q.y);
       const l=Math.min(...xs), r=Math.max(...xs), t=Math.min(...ys), b=Math.max(...ys);
       const ratio=Math.min(Math.max(1,w-114)/(r-l),Math.max(1,h-128)/(b-t));
-      const desired=Math.floor(Math.log2(ratio/256));
-      z=clamp(expand?Math.max(z+1,desired):desired, minZ,expand?maxZ:16);
+      const ideal=Math.log2(ratio/256);
+      const desired=explore&&ideal<=5?ideal:Math.floor(ideal);
+      z=level(Math.min(expand?Math.max(z+1,desired):desired,expand?maxZ:16));
       cx=(l+r)/2+22/world(z);cy=(t+b)/2-12/world(z);
       schedule();
     }
@@ -274,7 +349,7 @@
       panel.scrollTop=0;
     }
     function zoomAt(next, x=w/2, y=h/2) {
-      const nz=clamp(next,minZ,maxZ);
+      const nz=level(next);
       if(nz===z)return;
       hide();fitted=false;
       cx+=(x-w/2)*(1/world(z)-1/world(nz));
@@ -284,13 +359,18 @@
     function resize(){
       w=root.clientWidth;h=root.clientHeight;
       if(!w||!h)return;
+      if(explore)minZ=worldZoom();
+      const saved=initial&&explore?.view;
       const first=initial && selectedId!=null && points.find(q=>String(q.p.id)===String(selectedId));
       initial=false;
-      if(first){ z=16; showPlace(first); }
+      if(saved&&[saved.cx,saved.cy,saved.z].every(Number.isFinite)){
+        cx=saved.cx;cy=saved.cy;z=level(saved.z);fitted=false;schedule();
+      }else if(first){ z=16; showPlace(first); }
       else if(fitted)fit(points);
       else if(active)showPlace(active);
       else schedule();
     }
+    if(explore)explore.position=()=>({cx,cy,z});
     let gesture=null, dragged=false, lastWheel=-Infinity;
     const local=e=>{const box=stage.getBoundingClientRect();return {x:e.clientX-box.left,y:e.clientY-box.top};};
     function touches(){
@@ -311,7 +391,7 @@
       const cur=touches(), prev=gesture;
       if(!dragged && Math.hypot(cur.x-prev.x,cur.y-prev.y)<5 && !cur.d)return;
       if(!dragged){hide();dragged=true;fitted=false;stage.classList.add('pvmap-panning');selected()}
-      if(cur.d && prev.d)z=clamp(prev.z+Math.round(Math.log2(cur.d/prev.d)),minZ,maxZ);
+      if(cur.d && prev.d)z=level(prev.z+Math.round(Math.log2(cur.d/prev.d)));
       cx=prev.cx+(prev.x-w/2)/world(prev.z)-(cur.x-w/2)/world(z);
       cy=prev.cy+(prev.y-h/2)/world(prev.z)-(cur.y-h/2)/world(z);
       schedule();

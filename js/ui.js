@@ -9,6 +9,7 @@
   "Choose a city for a walk with stops at cafés and restaurants.":["Elige una ciudad para pasear entre cafeterías y restaurantes.","Wähle eine Stadt für einen Spaziergang mit Stopps in Cafés und Restaurants.","Choisissez une ville pour une balade avec des pauses dans les cafés et restaurants."],
   "Sort cities":["Ordenar ciudades","Städte sortieren","Trier les villes"],
   "Most places":["Más locales","Meiste Lokale","Plus d’adresses"],
+  "Most routes":["Más rutas","Meiste Routen","Plus d’itinéraires"],
   "Alphabetical":["Alfabético","Alphabetisch","Ordre alphabétique"],
   "Account Gastro Times":["Cuenta de Gastro Times","Gastro-Times-Konto","Compte Gastro Times"],
   "Profile on this device":["Perfil en este dispositivo","Profil auf diesem Gerät","Profil sur cet appareil"],
@@ -686,6 +687,20 @@
    if(lang==='en')return en;
    return labels[en]?.[columns[lang]]??en;
  }
+ // Shared by the city picker, the offline guide and the static directory.
+ const routeForms={
+   ru:{one:'маршрут',few:'маршрута',other:'маршрутов'},
+   en:{one:'route',other:'routes'},
+   es:{one:'ruta',other:'rutas'},
+   de:{one:'Route',other:'Routen'},
+   fr:{one:'itinéraire',other:'itinéraires'}
+ };
+ const pluralRules=new Map();
+ translate.routeCount=(lang,n)=>{
+   if(!pluralRules.has(lang))pluralRules.set(lang,new Intl.PluralRules(lang));
+   const forms=routeForms[lang],form=pluralRules.get(lang).select(n);
+   return n.toLocaleString(lang)+' '+(forms[form]||forms.other);
+ };
  if(typeof module==='object'&&module.exports)module.exports=translate;
  else globalThis.GTUI=translate;
 })();

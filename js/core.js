@@ -107,6 +107,18 @@ const cityOrders={
  count:alphabeticalCities.slice().sort((a,b)=>cityCounts.get(b.key)-cityCounts.get(a.key)),
  name:alphabeticalCities
 };
+const routeCounts=new Map(cities.map(c=>[c.key,0]));
+for(const r of routes)routeCounts.set(r.city,routeCounts.get(r.city)+1);
+// A stable sort preserves the guide's venue ranking for cities with equally many walks.
+const routeCityOrders={
+ count:cityOrders.count.slice().sort((a,b)=>routeCounts.get(b.key)-routeCounts.get(a.key)),
+ name:alphabeticalCities
+};
+function orderedCities(order,totals){
+ if(totals===routeCounts)return routeCityOrders[order];
+ if(!totals||totals===cityCounts||order==='name')return cityOrders[order];
+ return alphabeticalCities.slice().sort((a,b)=>totals.get(b.key)-totals.get(a.key));
+}
 let cityOrder='count';
 try{if(sessionStorage.getItem('gt.cityOrder')==='name')cityOrder='name'}catch{}
 function sortCities(order){
@@ -120,7 +132,7 @@ function sortCities(order){
   const list=$('.postcards,[data-city-list]',box)||box;
   const links=new Map($$('[data-city-key]',list).map(el=>[el.dataset.cityKey,el]));
   const fragment=document.createDocumentFragment();
-  const ordered=list.cityTotals&&order==='count'?alphabeticalCities.slice().sort((a,b)=>list.cityTotals.get(b.key)-list.cityTotals.get(a.key)):cityOrders[order];
+  const ordered=orderedCities(order,bar.hasAttribute('data-route-order')?routeCounts:list.cityTotals);
   for(const c of ordered){
    const anchor=links.get(c.key);
    if(anchor)fragment.append(anchor);
@@ -129,9 +141,9 @@ function sortCities(order){
   else {list.append(fragment);list.scrollTop=0}
  }
 }
-const citySearch=(sortable=true)=>`<div class="gt-city-search"><label>${icon('search',18)}<input class="ym-disable-keys" type="search" autocomplete="off" placeholder="${gtL('Город или страна','City or country')}" aria-label="${gtL('Найти город или страну','Search cities or countries')}"></label>
+const citySearch=(sortable=true,walks=false)=>`<div class="gt-city-search"${walks?' data-route-order':''}><label>${icon('search',18)}<input class="ym-disable-keys" type="search" autocomplete="off" placeholder="${gtL('Город или страна','City or country')}" aria-label="${gtL('Найти город или страну','Search cities or countries')}"></label>
  ${sortable?`<div class="gt-city-order" role="group" aria-label="${gtL('Сортировка городов','Sort cities')}">
- <button type="button" data-action="city-sort" data-value="count" aria-pressed="${cityOrder==='count'}">${gtL('По числу мест','Most places')}</button>
+ <button type="button" data-action="city-sort" data-value="count" aria-pressed="${cityOrder==='count'}">${walks?gtL('По числу маршрутов','Most routes'):gtL('По числу мест','Most places')}</button>
  <button type="button" data-action="city-sort" data-value="name" aria-pressed="${cityOrder==='name'}">${gtL('По алфавиту','Alphabetical')}</button>
  </div>`:''}<small role="status" hidden>${gtL('Нет такого города или страны','No matching city or country')}</small></div>`;
 const cityTarget=(c,content,cl='')=>link('city/'+c.key,content,cl).replace('<a ','<a data-city-key="'+c.key+'" ');

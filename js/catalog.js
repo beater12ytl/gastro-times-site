@@ -138,7 +138,7 @@ function refresh(updateURL=false){
  const f=filterValues(),[kind,key]=current.split('/'),map=kind==='map';
  const city=el.dataset.fixed||f.city;
  if(updateURL){
-  current=map?'map/'+city:el.dataset.fixed?'city/'+city:f.cat?'category/'+f.cat:'catalog';
+  current=map?(city?'map/'+city:'map'):el.dataset.fixed?'city/'+city:f.cat?'category/'+f.cat:'catalog';
   const query={...f};if(current.startsWith('category/'))delete query.cat;
   if(map)delete query.city;
   history.replaceState(history.state,'',linkURL(current,query));params=new URLSearchParams(location.search);
@@ -151,16 +151,18 @@ function refresh(updateURL=false){
   a.href=linkURL(current,{...f,area});
  }
  const shareControl=$('.citytools [data-action=share]');if(shareControl)shareControl.dataset.value=current;
- viewPlaces=filtered(places,{...f,city});
+ viewPlaces=filtered(map?WorldGuide.scope(places,f.country):places,{...f,city});
+ if(map)WorldGuide.update(f,updateURL);
  $('#total').textContent=count(viewPlaces.length);
- $('#filters .more-filters').setAttribute('aria-expanded',el.classList.contains('expanded'));
+ $('#filters .more-filters')?.setAttribute('aria-expanded',el.classList.contains('expanded'));
  for(let s of $$('select',el))s.closest('.field').classList.toggle('set',!!s.value);
  if(destroyMap){destroyMap();destroyMap=null}
  let results=$('#results');
  if(!viewPlaces.length){results.innerHTML=noResults();return}
  if(map){
   results.innerHTML=gtL('<div id="guide-map"></div><p class="hint">Точки привязаны к зданиям. Вход может быть со двора или со стороны соседней улицы.</p><div id="maplist"></div>',"<div id=\"guide-map\"></div><p class=\"hint\">Pins mark buildings. The entrance may be in a courtyard or around the corner.</p><div id=\"maplist\"></div>");
-  destroyMap=window.makeMap($('#guide-map'),viewPlaces,params.get('pin'),id=>navigate('place/'+id))
+  WorldGuide.afterRefresh();
+  destroyMap=window.makeMap($('#guide-map'),viewPlaces,params.get('pin'),id=>navigate('place/'+id),null,null,WorldGuide.explore(city,f.country,updateURL))
  }
  displayMore()
 }
@@ -230,7 +232,7 @@ function routeDetail(r,single=false){
 function routesPage(key,r){
  const c=cityOf(key),label=gtL('Гастрономические маршруты','Food walks');
  if(r)return `<nav class="crumbs">${link('city/'+c.key,safe(c.name))} / ${link('routes/'+c.key,label)}</nav>`+
- heading(c.name,r.title)+`<section class="walk-focus"><div>${routeDetail(r,true)}</div>
+ heading(c.name,r.title)+cityTabs('routes',key)+`<section class="walk-focus"><div>${routeDetail(r,true)}</div>
  <div class="walk-map-column"><div id="walk-map"></div>
  <p class="hint">${gtL('Время указано без остановок. Входы и переходы на месте могут отличаться. Перед выходом проверьте часы работы и путь в навигаторе.','Walking time excludes stops. Entrances and crossings can vary. Check opening hours and navigation before setting off.')}</p>
  ${link('routes/'+c.key,gtL('Все маршруты города','All walks in this city'),'textlink')}</div></section>`;

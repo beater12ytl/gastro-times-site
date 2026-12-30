@@ -11,6 +11,7 @@ const Geo = (() => {
   const maxAccuracy=100, maxAge=5*60*1000;
   let state='idle', source='', scope='', notice='', origin=null, results=[], nearest=null;
   let radius=3000, limit=pageSize, pending=null, expiry=0;
+  let cancelMapCity=null,lastMapCity=null,mapBlocked=false;
   const city=()=>scope;
   const byDistance=(a,b)=>a.metres-b.metres;
   function distance(m) {
@@ -26,11 +27,13 @@ const Geo = (() => {
     if(job.watch!=null)navigator.geolocation.clearWatch(job.watch);
   }
   function clear(key='',message=''){
+    cancelMapCity?.();lastMapCity=null;mapBlocked=false;
     stop();clearTimeout(expiry);
     state='idle';scope=key;source='';notice=message;origin=null;
     results=[];nearest=null;limit=pageSize;radius=3000;
   }
   function remember(key){
+    cancelMapCity?.();lastMapCity=null;
     preferred=cityKey(key);
     try{
       if(preferred)localStorage.setItem(preference,preferred);
@@ -43,6 +46,98 @@ const Geo = (() => {
   }
   // A city limits the search. Only a fresh fix or a user's point can start it.
   const ranked=(point,group)=>group.map(place=>({place,metres:metresBetween(point,place)})).sort(byDistance);
+  // An isolated venue can be well outside the city it is listed under. Require
+  // several distinct nearby locations, no close rival and a plausible city centre.
+  function confirmedCity(point){
+    const {lat,lng,accuracy}=point;
+    if(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lng)||Math.abs(lng)>180||
+       !Number.isFinite(accuracy)||accuracy<=0||accuracy>maxAccuracy)return '';
+    const nearby=[];
+    for(const place of located){
+      if(Math.abs(place.lat-lat)>.05)continue;
+      const metres=metresBetween(point,place);
+      if(metres<=5000)nearby.push({place,metres});
+    }
+    nearby.sort(byDistance);
+    const closest=nearby[0];
+    if(!closest||closest.metres+accuracy>3500)return '';
+    const key=cityKey(closest.place.city);
+    if(!key)return '';
+    const unique=new Set();
+    for(const {place,metres} of nearby){
+      if(place.city!==key){
+        if(metres-closest.metres<=1500+2*accuracy)return '';
+      }else if(metres+accuracy<=5000)unique.add(place.lat+','+place.lng);
+    }
+    if(unique.size<3)return '';
+    const group=byCity(key);
+    const median=field=>group.map(p=>p[field]).sort((a,b)=>a-b)[Math.floor(group.length/2)];
+    const centre={lat:median('lat'),lng:median('lng')};
+    return metresBetween(point,centre)+accuracy<=15000?key:'';
+  }
+  // Map entry is passive. Never use a saved city, a pin, an approximate fix or
+  // a permission prompt as a substitute for a known device location.
+  function mapCity(onFound){
+    cancelMapCity?.();
+    let status,geo,watch,timer;
+    cancelMapCity=cancel;
+    const active=()=>cancelMapCity===cancel&&!preferred&&!mapBlocked&&!pending&&!window.document?.hidden&&
+      (!source||source==='device')&&
+      (!status||status.state==='granted');
+    function cancel(){
+      if(cancelMapCity!==cancel)return;
+      cancelMapCity=null;clearTimeout(timer);
+      status?.removeEventListener?.('change',revoked);
+      if(watch!=null)geo.clearWatch(watch);
+    }
+    function revoked(){
+      if(status.state!=='granted'){lastMapCity=null;cancel()}
+    }
+    function resolved(key,time){
+      if(!active()||!key)return cancel();
+      cancel();
+      // Cache the confirmed key only, in memory. The Near me state is independent.
+      lastMapCity={key,time};
+      onFound(key);
+    }
+    const recent=(time,age)=>Number.isFinite(time)&&time>=Date.now()-age&&time<=Date.now()+5000;
+    function sample(pos){
+      if(!active())return cancel();
+      if(!recent(pos?.timestamp,30000))return;
+      const {latitude:lat,longitude:lng,accuracy}=pos.coords||{};
+      if(!Number.isFinite(accuracy)||accuracy<=0||accuracy>maxAccuracy)return;
+      resolved(confirmedCity({lat,lng,accuracy}),pos.timestamp);
+    }
+    async function begin(){
+      if(!active()||window.isSecureContext===false)return cancel();
+      const native=window.GTPhone||window.location?.hostname==='appassets.androidplatform.net';
+      // Android WebView may trigger a system permission dialog even when the
+      // web origin reports "granted". Only reuse a fix obtained by an explicit tap.
+      if(!native&&navigator.permissions?.query){
+        try{status=await navigator.permissions.query({name:'geolocation'})}
+        catch{return cancel()}
+        if(cancelMapCity===cancel&&status?.state!=='granted')lastMapCity=null;
+        if(!active()||status?.state!=='granted')return cancel();
+      }
+      if(source==='device'&&origin?.timed&&recent(origin.time,maxAge))
+        return resolved(confirmedCity(origin),origin.time);
+      if(native||status?.state!=='granted')return cancel();
+      if(lastMapCity&&recent(lastMapCity.time,maxAge))return resolved(lastMapCity.key,lastMapCity.time);
+      const opts={enableHighAccuracy:true,maximumAge:0,timeout:6500};
+      try{
+        status.addEventListener?.('change',revoked);
+        geo=navigator.geolocation;
+        if(geo?.watchPosition&&geo.clearWatch){
+          watch=geo.watchPosition(sample,cancel,opts);
+          if(cancelMapCity!==cancel)geo.clearWatch(watch);
+        }else if(geo?.getCurrentPosition)geo.getCurrentPosition(sample,cancel,opts);
+        else cancel();
+      }catch{cancel()}
+    }
+    timer=setTimeout(cancel,7500);
+    Promise.resolve().then(begin);
+    return cancel;
+  }
   function show(key,point,kind){
     clear(key);
     origin=point;source=kind;state='ready';
@@ -76,7 +171,7 @@ const Geo = (() => {
       return;
     }
     const key=cityKey(params.get('city'))||preferred;
-    if(key&&scope!==key)clear(key);
+    if(key&&scope!==key){clear(key);mapBlocked=true}
     if(origin?.time&&Date.now()-origin.time>maxAge)clear(scope,gtL('Обновите геопозицию, чтобы увидеть места рядом.',"Refresh your location to see nearby places."));
   }
   const errors={
@@ -96,9 +191,10 @@ const Geo = (() => {
       if(pending!==job)return;
       stop();
       if(current!=='near')return clear();
-      const fix=job.best;
+      const fix=failure==='denied'?null:job.best;
       if(!fix){
         clear(key,errors[failure]||errors.unavailable);
+        mapBlocked=failure==='denied';
       }else if(fix.outside){
         const note=fix.distance>maxRadius?gtL('В радиусе 25 км от точки браузера нет мест из гида.',"No places in the guide within 25 km of your reported location."):
           gtL('Браузер указал другой город (',"Your browser reported a different city (")+cityOf(fix.city).name+').';
@@ -131,7 +227,7 @@ const Geo = (() => {
       const outside=closest.metres>maxRadius||!!(key&&city!==key);
       const old=job.best;
       if(!old||(old.outside&&!outside)||(old.outside===outside&&accuracy<=old.accuracy)){
-        job.best={lat,lng,accuracy,time,city,outside,distance:closest.metres};
+        job.best={lat,lng,accuracy,time,timed:Number.isFinite(pos?.timestamp),city,outside,distance:closest.metres};
       }
       if(job.once||(!outside&&accuracy<=35))return finish();
       // Give a coarse first reading time to improve. Stop the watch on every exit.
@@ -286,5 +382,5 @@ const Geo = (() => {
     if(name==='geo-more')$$('.entry>a',target)[previous]?.focus({preventScroll:true});
     else $('.geo-radii [aria-pressed="true"]')?.focus({preventScroll:true});
   }
-  return {start,page,action,city,clear,select,prepare};
+  return {start,page,action,city,clear,select,prepare,mapCity};
 })();
