@@ -46,6 +46,15 @@ function landing(out){
     ...items.map(([l,[n]])=>'<a lang="'+l+'" hreflang="'+l+'" href="/'+l+'/">'+n+'</a>'),
     '</nav></main></body></html>'
   ].join('\n'));
+  // Serve the ownership tag in the initial HTML, before the language redirect.
+  const mitgo='<meta name="mitgo-verification" content="b9e790ea-fb98-48be-aa78-e00044f9c77b" />';
+  for(const file of ['index.html',...items.map(([lang])=>lang+'/index.html')]){
+    const html=fs.readFileSync(path.join(out,file),'utf8');
+    const page=html.replace(/(<head>\s*<meta charset="utf-8"\s*\/?>)/i,'$1\n'+mitgo);
+    if(!page.split('</head>')[0].includes(mitgo)||page.split(mitgo).length!==2)
+      throw Error('Invalid Mitgo verification tag in '+file);
+    emit(file,page);
+  }
   // Old shared .site links and incoming references to the original Russian pages.
   const xml=fs.readFileSync(path.join(out,'sitemap-ru.xml'),'utf8');
   for(const [,url] of xml.matchAll(/<loc>([^<]+)<\/loc>/g)){
