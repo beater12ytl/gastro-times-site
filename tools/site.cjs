@@ -37,7 +37,10 @@ const flags=read('index.html').match(/<script>(window\.PORTABLE=[^<]+)<\/script>
 assert(flags,'Missing gallery configuration');
 const metrics=source.match(/<script>([\s\S]+?)<\/script>/)[1];
 emit('js/metrics.js',metrics);
-const counter=source.replace(/<script>[\s\S]*?<\/script>/,'<script src="js/metrics.js?v='+sha(metrics)+'"></script>');
+// The pixel can sit directly in noscript. Keep its positioning and referrer policy.
+const counter=source.replace(/<!-- \/?Yandex\.Metrika counter -->/g,'').trim()
+  .replace('<noscript><div>','<noscript>').replace('</div></noscript>','</noscript>')
+  .replace(/<script>[\s\S]*?<\/script>/,'<script src="js/metrics.js?v='+sha(metrics)+'"></script>');
 // Remove repeated markup from 50k+ static pages. Keep the two large catalog
 // dictionaries separately cacheable. Load the selected locale before i18n.js.
 const files=[...refs].map(m=>m[1]);
@@ -83,9 +86,13 @@ const count=seo.compile(out,(raw,file)=>{
     .replace('</head>','<link rel="stylesheet" href="'+style+'"></head>')
     .replace(/<script src="js\/config\.js[^"]*"><\/script>[\s\S]*?<script src="js\/app\.js[^"]*"><\/script>/,()=>languageScripts[lang])
     .replace('href="site.webmanifest"','href="app-'+lang+'.webmanifest"');
-  const html=versioned(compact.replace(/>\n+?(?=<)/g,'>')).replace('<body>',()=>'<body>\n'+counter);
+  // Omit build-only comments repeated across the static catalogue. Keep
+  // the head markers used by IndexNow.
+  const html=versioned(compact.replace(/>\n+?(?=<)/g,'>'))
+    .replace(/<!--\/?gt-seo-body-->/g,'')
+    .replace('<body>',()=>'<body>'+counter);
   if(file!=='404.html')assert(html.includes('js/guide.js?v='),'No UI bundle in '+file);
-  assert.equal(html.split('<!-- Yandex.Metrika counter -->').length,2,'Expected one Metrika counter in '+file);
+  assert.equal(html.split('<script src="js/metrics.js?v=').length,2,'Expected one Metrika counter in '+file);
   return html;
 },paper);
 require('./landing.cjs')(out);
