@@ -139,11 +139,12 @@ const cityLinks=()=>citySearch()+cityOrders[cityOrder].map(c=>cityTarget(c,safe(
 function filterCities(input){
  const bar=input.closest('.gt-city-search'),query=normalize(input.value),tokens=query.split(' ').filter(Boolean);
  const exactRegion=countryTerms.get(query);
- const exactCity=cityTerms.get(query);
+ // Full city names and accepted abbreviations take precedence over substring matches (Nice / Venice).
+ const exactCity=query&&cityTerms.get(query);
  let count=0;
  for(const el of $$('[data-city-key]',bar.parentElement)){
   const hay=cityIndex.get(el.dataset.cityKey);
-  el.hidden=exactRegion?!exactRegion.has(el.dataset.cityKey):!(exactCity===el.dataset.cityKey||tokens.every(part=>hay.includes(part)));
+  el.hidden=exactRegion?!exactRegion.has(el.dataset.cityKey):exactCity?exactCity!==el.dataset.cityKey:!tokens.every(part=>hay.includes(part));
   if(!el.hidden)count++;
  }
  $('small',bar).hidden=count>0;
