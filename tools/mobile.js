@@ -72,6 +72,7 @@ const GTPhone=window.GTPhone=(()=>{
     removeItem(){request('logout')}
   };
   function dismiss(){
+    if(typeof GuideChoice!=='undefined'&&GuideChoice.close())return true;
     if(typeof Paper!=='undefined'&&Paper.back())return true;
     const album=document.querySelector('dialog.album[open]');
     if(album){album.querySelector('[data-photo="close"]').click();return true}
@@ -84,6 +85,7 @@ const GTPhone=window.GTPhone=(()=>{
     return false;
   }
   function open(path){
+    if(typeof GuideChoice!=='undefined')GuideChoice.close();
     if(Account.locked()||Reviews.locked())return;
     if(document.querySelector('dialog.album[open]'))dismiss();
     if(dialog.open)dialog.close();

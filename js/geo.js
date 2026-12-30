@@ -169,7 +169,7 @@ const Geo = (() => {
     if(pending){clear(key);draw()}
     const initial=origin;
     const fromDevice=source==='device'||source==='estimate';
-    const addresses=group.slice().sort((a,b)=>a.address.localeCompare(b.address,'ru',{numeric:true}));
+    const addresses=group.slice().sort((a,b)=>a.address.localeCompare(b.address,GTLocale,{numeric:true}));
     const title=fromDevice?gtL('Проверьте геопозицию',"Check your location"):gtL('Где начать поиск?',"Where should the search start?");
     const tip=fromDevice?gtL('Синяя точка — позиция по данным браузера. Если она неверна, коснитесь нужного места или сдвиньте карту.',"The blue dot shows your reported location. If it’s off, tap a point or move the map."):
       gtL('Коснитесь нужного места или сдвиньте карту. Красная метка покажет точку отсчёта.',"Tap a point or move the map. The red pin marks your starting point.");
@@ -184,7 +184,7 @@ const Geo = (() => {
     const picker={
       origin:initial,device:fromDevice,
       changed(hasPoint){
-        options.value='';
+        options.value='';GuideChoice.sync(options);
         message.textContent='';
         apply.disabled=!hasPoint;
       }

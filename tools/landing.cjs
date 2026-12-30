@@ -26,6 +26,11 @@ function choose(){
 function landing(out){
   const emit=(f,s)=>fs.writeFileSync(path.join(out,f),s);
   const items=Object.entries(languages);
+  const title='Gastro Times · International restaurant guide';
+  const description='Explore restaurant guides, local dishes and food walks by city. Read Gastro Times in English, Spanish, French, German and Russian.';
+  const website={'@context':'https://schema.org','@type':'WebSite','@id':origin+'/#site',url:origin+'/',
+    name:'Gastro Times',alternateName:['GastroTimes','Гастротаймс','Гастро Таймс'],inLanguage:Object.keys(languages),
+    description,publisher:{'@type':'Organization','@id':origin+'/#publisher',name:'Gastro Times',url:origin+'/',logo:origin+'/assets/brand/app-512.png'}};
   const manifest=JSON.parse(fs.readFileSync(path.join(out,'site.webmanifest'),'utf8'));
   for(const [lang,[name,description,...labels]] of items){
     const clone={...manifest,lang,description,start_url:'/?gt-launch='+lang,shortcuts:manifest.shortcuts.map((shortcut,i)=>({
@@ -35,14 +40,20 @@ function landing(out){
   }
   emit('index.html',[
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<title>Gastro Times · International restaurant guide</title>',
-    '<meta name="description" content="Explore cities, restaurant guides and food walks in English, Spanish, French, German and Russian.">',
+    '<title>'+title+'</title>',
+    '<meta name="description" content="'+description+'">',
+    '<meta property="og:url" content="'+origin+'/"><meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="Gastro Times"><meta property="og:title" content="'+title+'">',
+    '<meta property="og:description" content="'+description+'">',
+    '<meta property="og:image" content="'+origin+'/assets/cafe.webp"><meta property="og:image:alt" content="A street café in the Gastro Times restaurant guide">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<script type="application/ld+json">'+JSON.stringify(website)+'</script>',
     '<link rel="canonical" href="'+origin+'/"><link rel="alternate" hreflang="x-default" href="'+origin+'/">',
     ...items.map(([l])=>'<link rel="alternate" hreflang="'+l+'" href="'+origin+'/'+l+'/">'),
     '<link rel="icon" href="/assets/icon.svg"><link rel="manifest" href="/site.webmanifest">',
     '<script>('+choose.toString()+')()</script>',
     '<style>body{display:grid;place-items:center;min-height:90vh;background:#f9f6ec;color:#29241d;text-align:center}main{width:min(90vw,540px)}h1{font:italic 3.2rem Georgia,serif}nav{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}a{color:inherit;border:1px solid #aa9880;border-radius:4px;padding:.9em;font:1rem system-ui}a:hover,a:focus{color:white;background:#9c3627}</style></head>',
-    '<body><main><h1>Gastro Times</h1><nav>',
+    '<body><main><h1>Gastro Times</h1><p>'+description+'</p><nav aria-label="Choose a language">',
     ...items.map(([l,[n]])=>'<a lang="'+l+'" hreflang="'+l+'" href="/'+l+'/">'+n+'</a>'),
     '</nav></main></body></html>'
   ].join('\n'));

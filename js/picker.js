@@ -33,7 +33,7 @@ const questions=[
 function ask(){
  const [k,title,base]=questions[step];
  const options=k==='budget'?budgetOptions(quiz.city).filter(([id])=>id!=='over'):base;
- popup(`<div class="eyebrow">${gtL("По настроению ·","By mood ·")} ${step+1} ${gtL("из 4","of 4")}</div><h2>${title}</h2><div class="choices">${options.map(([id,text])=>btn('answer',safe(text),'btn '+(String(quiz[k])===String(id)?'active':''),id)).join('')}</div>
+ popup(`<div class="eyebrow">${gtL("По настроению ·","By mood ·")} ${step+1} ${gtL("из 4","of 4")}</div><h2>${title}</h2>${k==='city'?GuideChoice.quizCities(quiz.city):`<div class="choices">${options.map(([id,text])=>btn('answer',safe(text),'btn '+(String(quiz[k])===String(id)?'active':''),id)).join('')}</div>`}
  ${step?btn('previous',gtL('Назад',"Back"),'textlink'):''}`)
 }
 function answers(){
@@ -43,7 +43,7 @@ function answers(){
  return {p,score:(occasion?10:0)+(match?5:0)+(Number(quiz.budget)?p.price/Number(quiz.budget):0),occasion,match}
  }).sort((a,b)=>b.score-a.score).slice(0,3);
  popup(`<div class="eyebrow">${gtL("По настроению","By mood")}</div><h2>${rank.length===3?gtL('Ваша тройка',"Your top three"):gtL('Похожие варианты',"Similar options")}</h2>
- ${rank.map(({p,occasion,match})=>`<div class="match">${compact(p)}<p>${occasion?gtL('Можно ',"Try ")+occasions[quiz.mood].toLowerCase()+'. ':gtL('Подходит по бюджету, немного другой повод. ',"Within budget, for a slightly different occasion. ")}${safe(p.reason.replace(/[.]$/,''))}.${match&&quiz.taste==='new'?gtL('<br><small>Из меню · ',"<br><small>On the menu · ")+safe(p.dish)+'</small>':''}</p></div>`).join('')||gtL('<p>Попробуйте увеличить бюджет.</p>',"<p>Try a higher budget.</p>")}
+ ${rank.map(({p,occasion,match})=>`<div class="match">${compact(p)}<p>${occasion?(GTLang==='ru'||GTLang==='en'?gtL('Можно ',"Try ")+occasions[quiz.mood].toLowerCase()+'. ':occasions[quiz.mood]+' · '):gtL('Подходит по бюджету, немного другой повод. ',"Within budget, for a slightly different occasion. ")}${safe(p.reason.replace(/[.]$/,''))}.${match&&quiz.taste==='new'?gtL('<br><small>Из меню · ',"<br><small>On the menu · ")+safe(p.dish)+'</small>':''}</p></div>`).join('')||gtL('<p>Попробуйте увеличить бюджет.</p>',"<p>Try a higher budget.</p>")}
  <div class="row">${btn('quiz',gtL('Пройти заново',"Start over"),'btn')}${btn('previous',gtL('Назад',"Back"),'textlink')}</div>`,'answers')
 }
 function search(){

@@ -1,10 +1,25 @@
 "use strict";
 const Install=(()=>{
- let promptEvent=null;
+ let promptEvent=null,installedHere=false;
  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  const android=/android/i.test(navigator.userAgent);
- const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const installed=()=>installedHere||navigator.standalone===true||matchMedia('(display-mode: standalone)').matches||
+   matchMedia('(display-mode: minimal-ui), (display-mode: window-controls-overlay)').matches;
  const root=new URL('.',document.baseURI);
+ function homeBadge(){
+  if(window.GTPhone||installed())return '';
+  const copy={
+    ru:['Установить гид','Гид для Android','На экран «Домой»'],
+    en:['Install the guide','Android app','Add to Home Screen'],
+    es:['Instalar la guía','App para Android','Añadir al inicio'],
+    de:['Guide installieren','Android-App','Zum Homescreen'],
+    fr:['Installer le guide','Appli Android','Sur l’écran d’accueil']
+  }[GTLang];
+  const label=copy[ios?2:android?1:0];
+  const platforms=ios||android?'':'<small>Android · iOS</small>';
+  const phone='<svg class="icon" aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="1.8" width="14" height="20.4" rx="2.6"/><path d="M12 6v8m-3-3 3 3 3-3m-4 7.5h2"/></svg>';
+  return link('install',phone+'<span>'+label+'</span>'+platforms,'gt-install-badge');
+ }
  function linkItem(){
   if(installed()&&!android)return '';
   if(installed()&&android)return link('install',icon('install',19)+gtL('Скачать APK для Android',"Download APK for Android"),'gt-install-link');
@@ -69,7 +84,8 @@ const Install=(()=>{
    const button=$('[data-action="install-go"]',main);if(button)button.hidden=false;
  });
  window.addEventListener('appinstalled',()=>{
-   promptEvent=null;
+   promptEvent=null;installedHere=true;
+   $('.gt-install-badge',main)?.remove();
    const line=$('#install-status',main);
    if(line)line.textContent=gtL('Приложение установлено',"App installed");
    toast(gtL('Gastro Times установлен',"Gastro Times installed"));
@@ -82,5 +98,5 @@ const Install=(()=>{
      });
    },{once:true});
  }
- return {link:linkItem,page,action};
+ return {link:linkItem,homeBadge,page,action};
 })();

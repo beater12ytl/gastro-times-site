@@ -9,7 +9,10 @@ function budgetOptions(key){
 const budgets=budgetOptions('');
 const cityOptions=[['',gtL('Все города',"All cities")],...cities.slice().sort((a,b)=>a.name.localeCompare(b.name,GTLocale)).map(c=>[c.key,c.name])];
 const numbered=a=>a.map((v,i)=>[i||'',v]);
-const factor=(k,title,options,value='')=>`<label class="field ${value?'set':''}"><span>${title}</span><select name="${k}">${options.map(([id,text])=>`<option value="${safe(id)}" ${String(id)===String(value)?'selected':''}>${safe(text)}</option>`).join('')}</select>${icon('down',15)}</label>`;
+function factor(k,title,options,value=''){
+ const select='<select name="'+k+'">'+options.map(([id,text])=>'<option value="'+safe(id)+'" '+(String(id)===String(value)?'selected':'')+'>'+safe(text)+'</option>').join('')+'</select>';
+ return GuideChoice.field(k,title,options,value,select);
+}
 const words=new Map(places.map(p=>[p.id,normalize([p.also,p.name,p.cuisine,p.address,p.dish,p.reason,p.features.join(' '),p.review,p.city==='sochi'?(p.mountain?'Сочи Красная Поляна горы':'Сочи побережье'):cityIndex.get(p.city)].join(' '))]));
 const cityTerms=new Map(cities.map(c=>[normalize(c.name),c.key]));
 const countryTerms=new Map();
@@ -62,24 +65,56 @@ const matches=(p,q)=>{
 };
 const budgetLabel=key=>cityOf(key)?.currency==='RUB'?gtL('Цены и чек','Prices and bill'):gtL('Цены','Price');
 const affordable=(p,b,city)=>!b||b==='tier'+p.priceLevel||Boolean(p.price&&cityOf(city)?.currency==='RUB'&&(b==='over'?p.price>roubleSteps.at(-1):p.price<=Number(b)));
-const filtered=(list,f)=>list.filter(p=>(!f.city||p.city===f.city)&&(!f.area||p.mountain===(f.area==="mountain"))&&(!f.cat||p.cat===+f.cat)&&affordable(p,f.budget,f.city)&&(!f.cuisine||p.cuisine===f.cuisine||p.alsoCuisine===f.cuisine)&&(!f.mood||p.occasions.includes(+f.mood))&&(!f.tag||p.features.includes(f.tag)||p.alsoFeatures.includes(f.tag))&&matches(p,f.q));
+// One stable vocabulary for links, even where one translated label has several keys.
+const facetKeys=v=>{
+ if(!v)return [];
+ if(v[0]==='[')try{const keys=JSON.parse(v);if(Array.isArray(keys)&&keys.every(k=>typeof k==='string'))return keys}catch{}
+ return [v];
+};
+const canonicalPlace=p=>window.GTEnglish?.places[p.id]||p;
+function facetOptions(list,field,query){
+ const names=new Map(),groups=new Map();
+ const add=(id,label)=>{if(!names.has(id))names.set(id,label)};
+ for(const p of list){
+  const en=canonicalPlace(p);
+  if(field==='cuisine')add(en.cuisine,p.cuisine);
+  else en.features.forEach((v,i)=>add(v,p.features[i]||v));
+ }
+ for(const [id,label] of names){
+  if(!groups.has(label))groups.set(label,[]);
+  groups.get(label).push(id);
+ }
+ const value=query.get(field);
+ const pairs=[...groups].map(([label,ids])=>[ids.length===1?ids[0]:JSON.stringify(ids.sort()),label]);
+ if(value&&!pairs.some(([id])=>id===value)){
+  const labels=[...new Set(facetKeys(value).map(key=>names.get(key)).filter(Boolean))];
+  if(labels.length)pairs.push([value,labels.join(' / ')]);
+  else{
+   // Older links may carry a translated option instead of its stable key.
+   const match=pairs.find(([,label])=>label===value);
+   const p=!match&&list.find(p=>field==='cuisine'?p.alsoCuisine===value:p.alsoFeatures.includes(value));
+   const replacement=match?.[0]||(p&&(field==='cuisine'?canonicalPlace(p).cuisine:canonicalPlace(p).features[p.alsoFeatures.indexOf(value)]));
+   if(replacement)query.set(field,pairs.find(([id])=>facetKeys(id).includes(replacement))?.[0]||replacement);
+   else pairs.push([value,value]);
+  }
+ }
+ pairs.sort((a,b)=>a[1].localeCompare(b[1],GTLocale));
+ return [['',gtL('Все','All')],...pairs];
+}
+function filtered(list,f){
+ const cuisines=facetKeys(f.cuisine),features=facetKeys(f.tag);
+ return list.filter(p=>(!f.city||p.city===f.city)&&(!f.area||p.mountain===(f.area==="mountain"))&&(!f.cat||p.cat===+f.cat)&&affordable(p,f.budget,f.city)&&(!f.cuisine||cuisines.includes(canonicalPlace(p).cuisine))&&(!f.mood||p.occasions.includes(+f.mood))&&(!f.tag||features.some(x=>canonicalPlace(p).features.includes(x)))&&matches(p,f.q));
+}
 const filterValues=()=>Object.fromEntries(new FormData($('#filters')));
 const input=(q='')=>`<label class="searchbar ym-hide-content">${icon('search')}<input class="ym-disable-keys" type="search" name="q" aria-label="${gtL("Поиск по названию, блюду, кухне","Search by name, dish or cuisine")}" placeholder="${gtL("Название, блюдо или кухня","Name, dish or cuisine")}" value="${safe(q)}" autocomplete="off"></label>`;
 function catPage(city,category,isMap){
  const c=cityOf(city),f=params;
  let cityKey=city||f.get('city')||'',cat=category||f.get('cat')||'';
  let set=places.filter(p=>!cityKey||p.city===cityKey);
- // Preserve a shared or bookmarked filter even if its label was written in the other language.
- const opts=(arr,v,field)=>{
-  const options=unique(arr).map(e=>[e,e]);
-  if(v&&!arr.includes(v)){
-   const p=field==='cuisine'?places.find(x=>x.alsoCuisine===v):places.find(x=>x.alsoFeatures.includes(v));
-   const label=p&&(field==='cuisine'?p.cuisine:p.features[p.alsoFeatures.indexOf(v)]);
-   options.push([v,label||v]);
-  }
-  return [['',gtL('Все',"All")],...options];
- };
- const expanded=!isMap&&(['budget','tag','mood','cuisine','city'].some(k=>f.get(k))||cat);
+ const before=f.toString();
+ const cuisineOptions=facetOptions(set,'cuisine',f),tagOptions=facetOptions(set,'tag',f);
+ if(f.toString()!==before)history.replaceState(history.state,'',linkURL(current,Object.fromEntries(f)));
+ const expanded=['budget','tag','mood','cuisine','city'].some(k=>f.get(k))||cat;
  return `${c&&!isMap?`<section class="city-cover">${heading(count(set.length)+gtL(' в гиде'," in the guide"),c.name,c.text, '')}${picture(c.art,'',gtL('Городской набросок',"City sketch"),false)}</section>`:heading(isMap?gtL('Карта',"Map"):category?gtL('Категория',"Category"):G.title,isMap?c.name:category?categories[category]:gtL('Все места',"All places"),category&&!isMap?safe(G.categoryIntro?.[category]||''):'')}
  <div class="citytools">${isMap||city?cityTabs(isMap?'map':'city',city,isMap?false:'catalog'):'<span></span>'}
  <div class="row">${nearButton()}${city?link('routes/'+city,icon('route',19)+gtL('Маршруты',"Routes"),'textlink'):''}${btn('roll',icon('random',19)+gtL('Куда пойдём?',"Where shall we go?"),'textlink')}${shareBtn(current)}</div></div>
@@ -90,9 +125,9 @@ function catPage(city,category,isMap){
  ${city?'':factor('city',gtL('Город',"City"),cityOptions,cityKey)}
  ${factor('cat',gtL('Категория',"Category"),numbered(categories),cat)}
  ${factor('budget',budgetLabel(cityKey),budgetOptions(cityKey),f.get('budget'))}
- ${factor('cuisine',gtL('Кухня',"Cuisine"),opts(set.map(p=>p.cuisine),f.get('cuisine'),'cuisine'),f.get('cuisine'))}
+ ${factor('cuisine',gtL('Кухня',"Cuisine"),cuisineOptions,f.get('cuisine'))}
  ${factor('mood',gtL('Повод',"Occasion"),numbered(occasions),f.get('mood'))}
- ${factor('tag',gtL('Особенности',"Features"),opts(set.flatMap(p=>p.features),f.get('tag')),f.get('tag'))}
+ ${factor('tag',gtL('Особенности',"Features"),tagOptions,f.get('tag'))}
  </div></form>
  <div class="results-bar"><span role="status" id="total"></span>${btn('clear',gtL('Сбросить фильтры',"Clear filters"),'textlink')}</div>
  <div id="results"></div>`
@@ -119,7 +154,7 @@ function refresh(updateURL=false){
  viewPlaces=filtered(places,{...f,city});
  $('#total').textContent=count(viewPlaces.length);
  $('#filters .more-filters').setAttribute('aria-expanded',el.classList.contains('expanded'));
- for(let s of $$('select',el))s.closest('label').classList.toggle('set',!!s.value);
+ for(let s of $$('select',el))s.closest('.field').classList.toggle('set',!!s.value);
  if(destroyMap){destroyMap();destroyMap=null}
  let results=$('#results');
  if(!viewPlaces.length){results.innerHTML=noResults();return}
@@ -209,13 +244,15 @@ function mountWalk(r){
 }
 function passport(){
  const result=Awards.stats();
+ const byPassportCity=new Map(cities.map(c=>[c.key,[]]));
+ for(const p of places)byPassportCity.get(p.city).push(p);
  return heading(G.title,gtL('Гастрономический паспорт',"Food passport"),gtL('Ставьте отметку «Уже был здесь» в карточке. ',"Tap “I’ve been here” on a place page. ") + (Account.logged()?gtL('Штампы сохраняются в вашем профиле.',"Your stamps are saved to your profile."):gtL('Штампы сохраняются в этом браузере.',"Your stamps are saved in this browser.")))+Account.nudge()+
  Awards.preview(result)+
- `<div class="passports">${result.groups.map(({city:c})=>{
-  const list=places.filter(p=>p.city===c.key),hits=list.filter(p=>been.has(p.id));
-  return `<article>${picture(c.art)}<h3>${c.name}</h3><div>${gtL("Посещено","Visited")} ${hits.length} ${gtL("из","of")} ${list.length} ${gtL("мест","places")}</div>
+ `<section class="gt-city-lookup">${citySearch(false)}<div class="passports">${result.groups.map(({city:c})=>{
+  const list=byPassportCity.get(c.key),hits=list.filter(p=>been.has(p.id));
+  return `<article data-city-key="${c.key}">${picture(c.art)}<h3>${c.name}</h3><div>${gtL("Посещено","Visited")} ${hits.length} ${gtL("из","of")} ${list.length} ${gtL("мест","places")}</div>
   <div class="stamps">${[...hits,...list.filter(p=>!been.has(p.id))].map(p=>link('place/'+p.id,`<span class="sr">${safe(p.name)}</span>${been.has(p.id)?icon('check',16):''}`,been.has(p.id)?'stamp':'')).join('')}</div>
-  ${link('city/'+c.key,gtL('Выбрать место',"Choose a place"),'textlink')}</article>`}).join('')}</div>`+
+  ${link('city/'+c.key,gtL('Выбрать место',"Choose a place"),'textlink')}</article>`}).join('')}</div></section>`+
  (been.size?gtL('<h2>Мои отметки</h2>',"<h2>My visits</h2>")+cards([...been].reverse().map(find)):'')
 }
 function collectionPage(s){

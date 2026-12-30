@@ -5,7 +5,34 @@
   .mast nav{gap:26px}
   .mast .utilities{gap:8px}
 }
-@media(max-width:950px){.mast .gt-prefs-link{display:none}}
+.mast .gt-prefs-link{display:flex;min-height:44px}
+.mast .gt-prefs-link:focus-visible,.gt-install-badge:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+/* Keep the five header controls and the complete wordmark on one line. */
+@media(max-width:470px){
+  .mast .logotype{width:clamp(90px,calc(90vw - 235px),148px)}
+}
+@media(max-width:360px){
+  .mast .utilities{gap:0}
+  .mast .utilities>*{min-width:32px}
+  .mast .utilities .icon{width:20px}
+  .mast .logotype{width:28vw}
+}
+.gt-home-links{display:flex;align-items:center;flex-wrap:wrap;gap:4px 20px;margin-top:12px}
+.hero .gt-home-links .gt-locate{margin:0}
+.gt-install-badge{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:7px 12px;border:1px solid var(--line);border-radius:5px;background:var(--sheet) var(--noise);color:var(--ink);font-size:.92rem;line-height:1.2}
+.gt-install-badge .icon{color:var(--red);flex:none}
+.gt-install-badge small{border-left:1px solid var(--line);padding-left:9px;margin-left:2px;font-size:.81rem;color:var(--muted)}
+.gt-install-badge:hover{color:var(--red);border-color:currentColor}
+@media(max-width:1100px){.gt-install-badge small{display:none}}
+@media(max-width:760px){
+  .gt-home-links{justify-content:center;gap:4px 14px;margin-top:9px}
+  .gt-install-badge{font-size:.88rem;padding:6px 9px;gap:5px}
+}
+@media(max-width:360px){
+  .gt-home-links{column-gap:9px}
+  .hero .gt-home-links .gt-locate,.gt-install-badge{font-size:.84rem;gap:4px}
+  .gt-install-badge{padding-inline:6px}
+}
 dialog.gt-prefs{width:min(94vw,465px);padding:32px}
 .prefs-sheet h2{margin:10px 0 25px;font-size:clamp(2.1rem,7vw,2.7rem)}
 .prefs-sheet fieldset{padding:0;margin:20px 0 0;border:none;min-width:0}

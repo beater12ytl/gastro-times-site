@@ -49650,10 +49650,10 @@ window.PLACES = [
     "address": "ул. Академика Акобира Адхамова, 9",
     "lat": 38.563337,
     "lng": 68.804462,
-    "site": "https://yandex.ru/maps/org/undefined/174017926782/",
+    "site": "https://yandex.ru/maps/org/174017926782/",
     "sources": [
-      "https://yandex.ru/maps/org/undefined/174017926782/",
-      "https://yandex.ru/maps/org/undefined/174017926782/reviews/"
+      "https://yandex.ru/maps/org/174017926782/",
+      "https://yandex.ru/maps/org/174017926782/reviews/"
     ],
     "cuisine": "Кофейня",
     "cat": 8,
@@ -49669,7 +49669,7 @@ window.PLACES = [
       1,
       3
     ],
-    "mapUrl": "https://yandex.ru/maps/org/undefined/174017926782/",
+    "mapUrl": "https://yandex.ru/maps/org/174017926782/",
     "art": 0,
     "uncertain": "",
     "mountain": false,

@@ -14,11 +14,14 @@ if(!window.GTPhone&&qs.has('page')&&isPublicPath(qs.get('page'))){
 function navigate(path='',query={}){go(linkURL(path,query))}
 function go(href){
  if(dialog.open)dialog.close();
- history.replaceState({...history.state,scroll:window.scrollY},'');
+ const cityQuery=$('.gt-city-search input',main)?.value||'';
+ history.replaceState({...history.state,cityQuery,scroll:window.scrollY},'');
  try{history.pushState({scroll:0},'',href)}catch{location.assign(href);return}
- render()
+ render();
+ if(!dialog.open){main.tabIndex=-1;main.focus({preventScroll:true})}
 }
 function render(scroll=0){
+ GuideChoice.close();
  Paper.destroy();
  Gallery.destroy();
  if(dialog.open)dialog.close();
@@ -34,8 +37,9 @@ function render(scroll=0){
  else if(kind==='city'&&cityOf(id))content=catPage(id);
  else if(kind==='catalog')content=catPage('');
  else if(kind==='category'&&+id>0&&categories[id])content=catPage('',+id);
+ else if((kind==='map'||kind==='routes')&&!id)content=GuideChoice.directory(kind);
  else if(kind==='map'&&cityOf(id))content=catPage(id,null,true);
- else if(kind==='routes'||kind==='route'&&route)content=routesPage(activeCity||cities[0].key,route);
+ else if(kind==='routes'&&cityOf(id)||kind==='route'&&route)content=routesPage(kind==='route'?route.city:id,kind==='route'?route:null);
  else if(kind==='collections')content=heading(gtL('Идеи для прогулки',"Ideas for a walk"),gtL('Подборки редакции',"Editors’ collections"))+collectionGrid();
  else if(kind==='collection'&&s)content=collectionPage(s);
  else if(kind==='about')content=about();
@@ -47,9 +51,11 @@ function render(scroll=0){
  else if(kind==='profile')content=Account.page();
  else if(kind==='near')content=Geo.page();
  else content=heading(G.title,gtL('Страница не найдена',"Page not found"))+link('',gtL('На главную',"Go home"),'btn');
- const personal = ['profile','passport','favorites','achievements','near','map'].includes(kind);
+ const personal = ['profile','passport','favorites','achievements','near'].includes(kind)||kind==='map'&&!!id;
  if(personal)main.classList.add('ym-hide-content','ym-disable-clickmap');
  main.classList.remove('arrive');main.innerHTML=content;main.dataset.page=kind||'home';
+ const citySearchInput=$('.gt-city-search input',main);
+ if(citySearchInput&&history.state?.cityQuery){citySearchInput.value=history.state.cityQuery;filterCities(citySearchInput)}
  if(!personal)main.classList.remove('ym-hide-content','ym-disable-clickmap');
  if(kind==='place'&&place)Gallery.mount(place);
  if(kind==='route'&&route)mountWalk(route);
@@ -70,7 +76,7 @@ function switchPage(){
  const f=filterValues(),map=current.startsWith('map/');
  const city=activeCity||f.city;delete f.city;
  if(city||map)navigate((map?'city/':'map/')+city,f);
- else popup(`<h2>${gtL("Какой город показать?","Which city would you like to see?")}</h2><div class="stack">${cities.map(c=>link('map/'+c.key,c.name,'btn',f)).join('')}</div>`)
+ else navigate('map',f);
 }
 function handleAction(b){
  const v=b.dataset.value,action=b.dataset.action;
@@ -79,10 +85,11 @@ function handleAction(b){
  if(action.startsWith('review-'))return Reviews.action(action,v,b);
  if(action.startsWith('install-'))return Install.action(action);
  switch(action){
+  case 'pick-field':GuideChoice.open(b);break;
   case 'city-sort':sortCities(v);break;
   case 'cities': {let list=b.nextElementSibling;list.hidden=!list.hidden;b.setAttribute('aria-expanded',!list.hidden);break}
   case 'close':dialog.close();break;
-  case 'menu':popup(`<nav class="phone">${brand()}<div class="gt-phone-tools">${nearButton()}${btn('account',Account.logged()?gtL('Мой профиль',"My profile"):gtL('Войти',"Sign in"),'textlink')}</div>${GTPrefs.button('phone')}${Install.link()}<div class=phone-cities>${cityLinks()}</div>${link('catalog',gtL('Все места',"All places"))}${link('collections',gtL('Подборки',"Collections"))}${link('routes/'+(activeCity||cities[0].key),gtL('Маршруты',"Routes"))}${link('map/'+(activeCity||cities[0].key),gtL('Карта',"Map"))}${link('passport',gtL('Гастрономический паспорт',"Food passport"))}${link('about',gtL('О гиде',"About the guide"))}${telegram()}</nav>`);break;
+  case 'menu':popup(`<nav class="phone">${brand()}<div class="gt-phone-tools">${nearButton()}${btn('account',Account.logged()?gtL('Мой профиль',"My profile"):gtL('Войти',"Sign in"),'textlink')}</div>${GTPrefs.button('phone')}${Install.link()}<div class=phone-cities>${cityLinks()}</div>${link('catalog',gtL('Все места',"All places"))}${link('collections',gtL('Подборки',"Collections"))}${link('routes',gtL('Маршруты',"Routes"))}${link('map',gtL('Карта',"Map"))}${link('passport',gtL('Гастрономический паспорт',"Food passport"))}${link('about',gtL('О гиде',"About the guide"))}${telegram()}</nav>`);break;
   case 'prefs':GTPrefs.open();break;
   case 'search':search();break;
   case 'filters':$('#filters').classList.toggle('expanded');b.setAttribute('aria-expanded',$('#filters').classList.contains('expanded'));break;
@@ -139,17 +146,32 @@ document.addEventListener('change',e=>{
   const key=e.target.value,{path,all,collection}=jump.dataset;
   if(jump.hasAttribute('data-geo-city'))return key?Geo.select(key):Geo.action('geo-clear');
   if(collection==='1')navigate(path,{city:key});
-  else navigate(key?path+'/'+key:all);
+  else if(['map','city'].includes(path)&&$('#filters')){
+   const {q,cat,mood,budget}=filterValues();
+   const sameCurrency=cityOf(key)?.currency===cityOf(activeCity)?.currency;
+   const next={q,cat,mood,budget:sameCurrency||budget?.startsWith('tier')?budget:''};
+   navigate(key?path+'/'+key:all,next);
+  }else navigate(key?path+'/'+key:all);
   return;
  }
  if(e.target.matches('#filters select')){
   if(e.target.name==='city'||!$('#filters').dataset.fixed&&e.target.name==='cat'){
     const f=filterValues(),path=f.cat?'category/'+f.cat:'catalog';delete f.cat;
-    if(e.target.name==='city'){f.cuisine='';f.tag='';f.budget=''}const oldY=scrollY;navigate(path,f);$('#filters').classList.add('expanded');$('#filters .more-filters').setAttribute('aria-expanded','true');window.scrollTo(0,oldY)
+    if(e.target.name==='city'){
+      f.cuisine='';f.tag='';
+      if(!f.budget?.startsWith('tier')&&cityOf(f.city)?.currency!=='RUB')f.budget='';
+    }
+    const previous=$('#filters').getBoundingClientRect().top;
+    navigate(path,f);
+    $('#filters').classList.add('expanded');
+    $('#filters .more-filters').setAttribute('aria-expanded','true');
+    const control=$('#filters [name="'+e.target.name+'"]');
+    (control.hidden?control.nextElementSibling:control).focus({preventScroll:true});
+    window.scrollBy(0,$('#filters').getBoundingClientRect().top-previous);
   }else refresh(true)
  }
  if(e.target.matches('#roll select')){
-   if(e.target.name==='city')$('#roll select[name=budget]').closest('label').outerHTML=factor('budget',budgetLabel(e.target.value),budgetOptions(e.target.value));
+   if(e.target.name==='city')$('#roll select[name=budget]').closest('.field').outerHTML=factor('budget',budgetLabel(e.target.value),budgetOptions(e.target.value));
    pool()
  }
 });

@@ -93,7 +93,7 @@
     fr:{title:'Paramètres',theme:'Thème',light:'Clair',dark:'Sombre',language:'Langue',done:'Terminé',close:'Fermer'}
   }[lang];
   const art = {
-    settings: '<path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+    translate: '<path d="M2 5h12M8 2v3m3.7 0C11 9.8 7.5 13.5 3 16M5 8.5c1.4 2.4 3.2 4.3 5.3 5.6M11.5 22l5.2-12 5.2 12m-8.6-4h6.9"/>',
     light: '<circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
     dark: '<path d="M21 13A9 9 0 0 1 11 3a9.1 9.1 0 1 0 10 10Z"/>',
     check: '<path d="m5 12 4 4L19 6"/>'
@@ -103,8 +103,9 @@
   }
   function button(where) {
     const style = where === 'mast' ? 'ico' : where === 'phone' ? 'textlink' : '';
-    const label = where === 'mast' ? glyph('settings', 24) : (where === 'phone' ? glyph('settings') : '') + text.title;
-    return `<button type="button" class="gt-prefs-link ${style}" data-action="prefs" aria-haspopup="dialog" translate="no" title="${text.title}" aria-label="${text.title}">${label}</button>`;
+    const label = where === 'mast' ? glyph('translate', 24) : (where === 'phone' ? glyph('translate') : '') + text.title;
+    const title = where === 'mast' ? [text.language, names[lang], text.theme].join(' · ') : text.title;
+    return `<button type="button" class="gt-prefs-link ${style}" data-action="prefs" aria-haspopup="dialog" translate="no" title="${title}" aria-label="${title}">${label}</button>`;
   }
   function choice(key, value, label) {
     const selected = (key === 'theme' ? theme : lang) === value;
@@ -116,11 +117,11 @@
     popup(`<section class="prefs-sheet" translate="no">
       <div class="eyebrow">Gastro Times</div>
       <h2 id="gt-prefs-title">${text.title}</h2>
-      <fieldset><legend>${text.theme}</legend>
-        <div>${choice('theme', 'light', text.light)}${choice('theme', 'dark', text.dark)}</div>
-      </fieldset>
       <fieldset><legend>${text.language}</legend>
         <div>${supported.map(code=>choice('lang', code, names[code])).join('')}</div>
+      </fieldset>
+      <fieldset><legend>${text.theme}</legend>
+        <div>${choice('theme', 'light', text.light)}${choice('theme', 'dark', text.dark)}</div>
       </fieldset>
       <button type="button" data-action="close" class="btn primary">${text.done}</button>
     </section>`, 'gt-prefs');

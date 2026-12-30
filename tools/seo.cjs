@@ -140,15 +140,22 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
   const byId=new Map(places.map(p=>[p.id,p]));
   const byRoute=new Map(routes.map(r=>[r.id,r]));
   const byCollection=new Map(selections.map(s=>[s.id,s]));
-  const cityPlaces=c=>places.filter(p=>p.city===c.key);
-  const cityRoutes=c=>routes.filter(r=>r.city===c.key);
+  const groupedPlaces=new Map(cities.map(c=>[c.key,[]])),groupedRoutes=new Map(cities.map(c=>[c.key,[]]));
+  for(const p of places)groupedPlaces.get(p.city).push(p);
+  for(const r of routes)groupedRoutes.get(r.city).push(r);
+  const cityPlaces=c=>groupedPlaces.get(c.key);
+  const cityRoutes=c=>groupedRoutes.get(c.key);
+  // Match the default order in js/core.js on every public city directory.
+  const names=new Intl.Collator(lang,{sensitivity:'base'}),regions=new Intl.DisplayNames([lang],{type:'region'});
+  const ordered=cities.slice().sort((a,b)=>cityPlaces(b).length-cityPlaces(a).length||names.compare(a.name,b.name));
   const link=(key,text,cl='')=>`<a href="${pathFor(key)}"${cl?' class="'+cl+'"':''}>${escape(text)}</a>`;
   const head=(label,h1,text='')=>`<div class="titlebar"><div><div class="eyebrow">${escape(label)}</div><h1>${escape(h1)}</h1>${text?'<p>'+escape(text)+'</p>':''}</div></div>`;
   const ext=(url,text,cl='')=>/^https?:\/\//.test(url)?`<a rel="noopener noreferrer" href="${escape(url)}" class="${cl}">${escape(text)}</a>`:'';
   const picture=(key,alt,cl='',lazy=true)=>`<img src="assets/${escape(key)}.webp" class="${cl}" alt="${escape(alt)}"${lazy?' loading="lazy"':''} decoding="async">`;
   const brand=`<a class="brand" href="${pathFor('')}"><img src="assets/brand/gastro-times.webp" class="logotype" width="656" height="61" alt="Gastro Times"></a>`;
-  const placesLabel=t('Все места','All places','Todos los locales','Alle Lokale','Toutes les adresses'),paperLabel=t('Газета','Journal','Revista','Magazin','Journal'),groupsLabel=t('Подборки','Collections','Selecciones','Sammlungen','Sélections');
-  const mast=`<header><div class="wrap mast">${brand}<nav>${link('catalog',placesLabel)}${link('collections',groupsLabel)}${link('paper',paperLabel,'gt-paper-tab')}</nav></div></header>`;
+  const placesLabel=t('Все места','All places','Todos los locales','Alle Lokale','Toutes les adresses'),paperLabel=t('Газета','Journal','Revista','Magazin','Journal'),groupsLabel=t('Подборки','Collections','Selecciones','Auswahl','Sélections');
+  const routesLabel=t('Маршруты','Routes','Rutas','Routen','Itinéraires'),mapLabel=t('Карта','Map','Mapa','Karte','Carte');
+  const mast=`<header><div class="wrap mast">${brand}<nav>${link('catalog',placesLabel)}${link('collections',groupsLabel)}${link('routes',routesLabel)}${link('map',mapLabel)}${link('paper',paperLabel,'gt-paper-tab')}</nav></div></header>`;
   const foot=`<footer><div class="wrap foot">${link('about',t('О гиде','About','Sobre la guía','Über den Guide','À propos'))}${link('install',t('Приложение','Get the app','Descargar la aplicación','App herunterladen','Télécharger l’application'))}</div></footer>`;
   const crumbbar=({crumbs})=>crumbs.length<2?'':`<nav class="crumbs" aria-label="${t('Разделы гида','Breadcrumbs','Ruta de navegación','Brotkrumennavigation','Fil d’Ariane')}">${crumbs.slice(0,-1).map(([k,label])=>link(k,label)).join(' / ')}</nav>`;
   const section=title=>`<div class="section-head"><h2>${escape(title)}</h2><i></i></div>`;
@@ -185,17 +192,21 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
 
     const map=ext(p.mapUrl,t('На карте','View map','Ver en el mapa','Auf der Karte ansehen','Voir la carte'),'btn');
     const walks=(walkOffers.get(p.id)||[]).join(' · ');
-    const aside=`<aside>${ext(p.site,t('Страница заведения','Venue website','Web del local','Website des Lokals','Site de l’établissement'),'btn primary')}${map}${link('routes/'+c.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes'),'btn')}${walks}${p.sources.some(url=>url.includes('openstreetmap.org/'))?osm:''}</aside>`;
+    const aside=`<aside>${p.site===p.mapUrl?'':ext(p.site,t('Страница заведения','Venue website','Web del local','Website des Lokals','Site de l’établissement'),'btn primary')}${map}${link('routes/'+c.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes'),'btn')}${walks}${p.sources.some(url=>url.includes('openstreetmap.org/'))?osm:''}</aside>`;
     return `<article class="detail">${heading}<figure>${picture('venues/'+p.id,t('Карандашный рисунок · ','Pencil sketch · ','Dibujo a lápiz · ','Bleistiftzeichnung · ','Dessin au crayon · ')+p.name,'venue-art',false)}</figure>${article}${aside}</article>`+
       (gallery?`<section class="section">${section(t('Фотографии','Photos','Fotos','Fotos','Photos'))}<div class="cards">${gallery}</div></section>`:'');
   }
+  function directory(meta){
+    const items=ordered.map((c,i)=>{
+      // Map views are interactive query URLs, never standalone sitemap entries.
+      const href=meta.path==='map'?pathFor('')+'?'+new URLSearchParams({page:'map/'+c.key}):pathFor('routes/'+c.key);
+      return `<a class="gt-directory-item" href="${href}">${picture(c.art,'','gt-city-mini',i>5)}<span class="gt-city-text"><b>${escape(c.name)}</b><small>${escape(regions.of(c.country))}</small></span><small class="gt-item-count">${count(cityPlaces(c).length)}</small></a>`;
+    }).join('');
+    return head(guide.title,meta.name,meta.description)+'<section class="cities gt-directory"><div class="gt-directory-list">'+items+'</div></section>';
+  }
   function home(){
-    const counts=new Map(cities.map(c=>[c.key,0]));
-    for(const p of places)counts.set(p.city,counts.get(p.city)+1);
-    const names=new Intl.Collator(seo.lang,{sensitivity:'base'});
-    const ordered=cities.slice().sort((a,b)=>counts.get(b.key)-counts.get(a.key)||names.compare(a.name,b.name));
     return `<section class="hero"><div class="copy"><div class="eyebrow">${t('Ресторанный гид','Restaurant guide','Guía de restaurantes','Restaurantführer','Guide des restaurants')}</div><h1>${t('У каждого города<br><em>свой вкус</em>','Every city has<br><em>its own flavour</em>','Cada ciudad tiene<br><em>su propio sabor</em>','Jede Stadt<br><em>schmeckt anders</em>','Chaque ville a<br><em>sa propre saveur</em>')}</h1><p>${count(places.length)} ${t('в','in','en','in','dans')} ${seo.cityCount}. ${t('От завтрака до ужина.','From breakfast to dinner.','Del desayuno a la cena.','Vom Frühstück bis zum Abendessen.','Du petit déjeuner au dîner.')}</p><div class="row">${link('catalog',placesLabel,'btn primary')}${link('collections',groupsLabel,'btn')}</div></div><div class="scene">${picture('cafe',t('Летнее кафе с красным навесом','A pavement café with a red awning','Terraza de un café con toldo rojo','Straßencafé mit roter Markise','Terrasse de café avec un store rouge'),'',false)}</div></section>
-<section class="cities" id="cities">${section(t('Выберите город','Choose a city','Elige una ciudad','Stadt auswählen','Choisissez une ville'))}<div class="postcards">${ordered.map(c=>`<a class="postcard" href="${pathFor('city/'+c.key)}"><div class="sketch">${picture(c.art,'')}</div><div class="caption"><h3>${escape(c.name)}</h3><span>${count(counts.get(c.key))}</span></div></a>`).join('')}</div></section>
+<section class="cities" id="cities">${section(t('Выберите город','Choose a city','Elige una ciudad','Stadt auswählen','Choisissez une ville'))}<div class="postcards">${ordered.map(c=>`<a class="postcard" href="${pathFor('city/'+c.key)}"><div class="sketch">${picture(c.art,'')}</div><div class="caption"><h3>${escape(c.name)}</h3><span>${count(cityPlaces(c).length)}</span></div></a>`).join('')}</div></section>
 <section class="section">${section(groupsLabel)}${groups()}</section>${categoriesNav()}`;
   }
   const paperByline=story=>`<div class="pp-byline"><strong>${escape(guide.title)}</strong><time datetime="${story.published}">${escape(story.date)}</time></div>`;
@@ -230,7 +241,7 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
     switch(kind){
       case '':return home();
       case 'catalog':return head(guide.title,placesLabel,meta.description)+
-        `<div class="article prose">${cities.map(city=>`<p>${link('city/'+city.key,city.name,'textlink')} · ${count(cityPlaces(city).length)} · ${link('routes/'+city.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes'),'textlink')}</p>`).join('')}</div>${categoriesNav()}`;
+        `<div class="article prose">${ordered.map(city=>`<p>${link('city/'+city.key,city.name,'textlink')} · ${count(cityPlaces(city).length)} · ${link('routes/'+city.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes'),'textlink')}</p>`).join('')}</div>${categoriesNav()}`;
       case 'city':return `<section class="city-cover">${head(count(cityPlaces(c).length),c.name,c.text)}${picture(c.art,t('Городской набросок · ','City sketch · ','Boceto urbano · ','Stadtskizze · ','Croquis de la ville · ')+c.name,'',false)}</section>`+
         `<nav class="citytools">${link('routes/'+c.key,t('Маршруты ','Food walks ','Rutas gastronómicas ','Kulinarische Spaziergänge ','Balades gourmandes ')+c.in,'textlink')}${link('catalog',placesLabel,'textlink')}</nav>`+
         rows(cityPlaces(c))+categoriesNav();
@@ -239,7 +250,8 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
       case 'collections':return head(guide.title,meta.name,meta.description)+groups();
       case 'paper':return paperContents(meta);
       case 'collection':return head(groupsLabel,meta.name,byCollection.get(key).text)+rows(seo.inCollection(key));
-      case 'routes':return head(guide.title,meta.name,meta.description)+
+      case 'map':return directory(meta);
+      case 'routes':return !key?directory(meta):head(guide.title,meta.name,meta.description)+
         `<div class="itineraries">${cityRoutes(c).map(r=>trip(r)).join('')}</div>`;
       case 'route':{
         const r=byRoute.get(key);
@@ -297,7 +309,7 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
       foot.replace('</div>',()=>switcher+'</div>'),'<!--/gt-seo-body-->'].join('\n');
     return template.replace(oldHead,()=>headHtml).replace(oldBody,()=>bodyHtml);
   }
-  const routeKeys=['','catalog','about','install','collections','paper',
+  const routeKeys=['','catalog','about','install','collections','paper','routes','map',
     ...cities.flatMap(c=>['city/'+c.key,'routes/'+c.key]),
     ...categories.slice(1).map((_,i)=>'category/'+(i+1)),
     ...selections.map(s=>'collection/'+s.id),...routes.map(r=>'route/'+r.id),...places.map(p=>'place/'+p.id)];

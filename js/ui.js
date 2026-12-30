@@ -4,6 +4,9 @@
 (function(){
  const columns={es:0,de:1,fr:2};
  const labels={
+  "Restaurant map":["Mapa de restaurantes","Restaurantkarte","Carte des restaurants"],
+  "Choose a city to see places on the map.":["Elige una ciudad para ver los locales en el mapa.","Wähle eine Stadt, um die Lokale auf der Karte zu sehen.","Choisissez une ville pour voir les adresses sur la carte."],
+  "Choose a city for a walk with stops at cafés and restaurants.":["Elige una ciudad para pasear entre cafeterías y restaurantes.","Wähle eine Stadt für einen Spaziergang mit Stopps in Cafés und Restaurants.","Choisissez une ville pour une balade avec des pauses dans les cafés et restaurants."],
   "Sort cities":["Ordenar ciudades","Städte sortieren","Trier les villes"],
   "Most places":["Más locales","Meiste Lokale","Plus d’adresses"],
   "Alphabetical":["Alfabético","Alphabetisch","Ordre alphabétique"],

@@ -195,6 +195,25 @@
         `Busca entre ${count(places.length)} en ${cityCount} por nombre, cocina, plato, presupuesto u ocasión. Consulta direcciones, precios y recomendaciones.`,
         `Durchsuche ${count(places.length)} in ${cityCount} nach Name, Küche, Gericht, Budget oder Anlass. Mit Adressen, Preisen und Tipps zur Speisekarte.`,
         `Trouvez votre table parmi ${count(places.length)} dans ${cityCount}. Cherchez par nom, cuisine, spécialité, budget ou occasion et comparez les prix.`);
+    }else if(path==='map'){
+      type='CollectionPage';
+      name=t('Карта заведений','Restaurant map','Mapa de restaurantes','Restaurantkarte','Carte des restaurants');
+      title=t('Карта ресторанов и кафе в ','Map of restaurants and cafés in ','Mapa de restaurantes y cafés en ',
+        'Karte mit Restaurants und Cafés in ','Carte des restaurants et cafés dans ')+cityCount;
+      description=t('Выберите город и найдите кафе, рестораны и пекарни на карте. Сравните цены и посмотрите, что попробовать рядом с вами.',
+        'Choose a city to see restaurants, cafés and bakeries on the map. Find nearby places, compare prices and decide what to order.',
+        'Elige una ciudad para ver restaurantes, cafeterías y panaderías en el mapa. Compara precios y descubre qué probar cerca de ti.',
+        'Wähle eine Stadt und entdecke Restaurants, Cafés und Bäckereien auf der Karte. Vergleiche Preise und finde Spezialitäten in deiner Nähe.',
+        'Choisissez une ville pour repérer les restaurants, cafés et boulangeries sur la carte. Comparez les prix et les spécialités à deux pas de vous.');
+    }else if(path==='routes'){
+      type='CollectionPage';
+      name=t('Гастрономические маршруты','Food walks','Paseos gastronómicos','Kulinarische Spaziergänge','Balades gourmandes');
+      title=(lang==='es'?'Rutas gastronómicas':name)+t(' в ',' in ',' en ',' in ',' dans ')+cityCount;
+      description=t('Выберите город и пройдите от одного заведения до другого через интересное место. В каждом маршруте есть расстояние, время пешком и подсказки, что заказать.',
+        'Choose a city and walk between two food stops with a landmark on the way. See the distance, walking time and what to order at each stop.',
+        'Elige una ciudad y camina entre dos paradas para comer con un lugar de interés en el camino. Consulta la distancia, el tiempo a pie y qué pedir.',
+        'Wähle eine Stadt und spaziere von einem Lokal zum nächsten. Jede Route zeigt eine Sehenswürdigkeit, die Entfernung, die Gehzeit und Tipps zur Speisekarte.',
+        'Choisissez une ville et reliez deux bonnes adresses en passant par un site à découvrir. Consultez la distance, le temps de marche et les plats à goûter.');
     }else if(kind==='city'&&cityByKey.has(key)){
       type='CollectionPage';
       const c=cityByKey.get(key);
@@ -212,7 +231,9 @@
         t('что заказать и цены','what to order and prices','qué pedir y precios','Empfehlungen und Preise','plats à goûter et prix');
       title=p.name+', '+(branches.has(p.city+'/'+p.name)?p.address+', ':'')+c.name;
       const compact=t('цены','prices','precios','Preise','prix');
-      title+=' — '+(title.length+tail.length<=57?tail:compact);
+      // Keep venue names and branch addresses intact. Shorten the generic tail first.
+      const suffix=[tail,compact].find(s=>title.length+s.length+brand.length+6<=70);
+      if(suffix)title+=' — '+suffix;
       description=venueSummary(p,c,cost);
       cityCrumb(c);
       const photo=photos?.[key]?.[0];
@@ -262,29 +283,33 @@
         `Rutas gastronómicas ${cityIn(c)} con paradas para comer, tomar café y probar un postre. Descubre ${landmarks}. Mapas, distancias y tiempos a pie.`,
         `Kulinarische Spaziergänge ${cityIn(c)} mit Pausen für Mittagessen, Kaffee und Kuchen. Unterwegs siehst du ${landmarks}. Mit Karten, Entfernungen und Gehzeiten.`,
         `Balades gourmandes ${cityIn(c)} avec des pauses pour le déjeuner, le café et le dessert. Découvrez ${landmarks}. Cartes, distances et temps de marche.`);
-      cityCrumb(c);art(c);
+      crumbs.push(['routes',t('Маршруты','Routes','Rutas','Routen','Itinéraires')]);art(c);
     }else if(kind==='route'&&routeById.has(key)){
       const r=routeById.get(key),c=cityByKey.get(r.city),plan=walk(r);
       name=r.title;
       title=r.title+t(' — пеший маршрут ',' — food walk ',' — ruta gastronómica ',' — kulinarischer Spaziergang ',' — balade gourmande ')+cityIn(c);
+      if(title.length+brand.length+3>70){
+        const label=t('Маршрут','Walk','Ruta','Route','Balade');
+        title=label+' · '+r.title+', '+c.name;
+      }
       description=t(`${c.name} · ${r.title}. От «${plan.stops[0].name}» до «${plan.stops[2].name}» пешком ${plan.distance}, около ${plan.minutes} мин. ${r.text}`,
         `${r.title}, ${c.name}. Walk ${plan.distance} from ${plan.stops[0].name} to ${plan.stops[2].name} in about ${plan.minutes} minutes. ${r.text}`,
         `${r.title}, ${c.name}. Camina ${plan.distance} desde ${plan.stops[0].name} hasta ${plan.stops[2].name} en unos ${plan.minutes} minutos. ${r.text}`,
         `${r.title}, ${c.name}. Von ${plan.stops[0].name} bis ${plan.stops[2].name} sind es ${plan.distance}, etwa ${plan.minutes} Minuten zu Fuß. ${r.text}`,
         `${r.title}, ${c.name}. De ${plan.stops[0].name} à ${plan.stops[2].name}, comptez environ ${plan.minutes} minutes à pied pour ${plan.distance}. ${r.text}`);
-      cityCrumb(c);
-      crumbs.push(['routes/'+c.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes')]);art(c);
+      crumbs.push(['routes',t('Маршруты','Routes','Rutas','Routen','Itinéraires')],['routes/'+c.key,c.name]);art(c);
       entity={'@type':'ItemList','@id':urlHere+'#stops',name:r.title,numberOfItems:plan.stops.length,
         itemListElement:plan.stops.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.name,
           ...(p.id?{url:url('place/'+p.id)}:{item:{'@type':'Place',name:p.name,geo:{'@type':'GeoCoordinates',latitude:p.lat,longitude:p.lng}}})}))};
     }else if(path==='paper'){
       type='CollectionPage';name=t('Газета','Journal','Revista','Magazin','Journal');
-      title=t('Газета — гастрономические заметки и видео','Food journal — stories and videos','Revista gastronómica — artículos y vídeos','Genussmagazin — Geschichten und Videos','Journal gourmand — articles et vidéos');
-      description=t('Официальный канал Gastro Times. Читайте короткие заметки и большие истории редакции, смотрите фотографии и видео, обсуждайте публикации.',
-        'Read the Gastro Times Journal for local food stories, restaurant tips, photos and short videos from our editors. Join the discussion under each story.',
-        'Lee la revista de Gastro Times. Descubre la cocina local, los consejos de la redacción, las fotos y los vídeos. Comparte tu opinión en los comentarios.',
-        'Im Magazin von Gastro Times findest du Geschichten über regionale Küche, Restauranttipps, Fotos und Kurzvideos. Diskutiere mit unserer Redaktion.',
-        'Découvrez le journal de Gastro Times. Récits sur la cuisine locale, bonnes tables, photos et vidéos de la rédaction. Donnez votre avis en commentaire.');
+      title=t('Газета — рестораны, местная кухня и рецепты','Food journal — restaurants, local dishes and recipes',
+        'Revista gastronómica — restaurantes y recetas','Genussmagazin — Restaurants und Rezepte','Journal gourmand — restaurants et recettes');
+      description=t('Читайте газету Gastro Times. Где позавтракать в поездке, какие блюда попробовать в ресторанах и что приготовить дома. Фотографии и советы редакции.',
+        'Read the Gastro Times Journal for breakfast spots, local dishes to order and recipes to try at home. See photos and tips from our editors.',
+        'Lee la revista de Gastro Times. Descubre dónde desayunar, qué platos locales pedir y qué cocinar en casa con las fotos y los consejos de la redacción.',
+        'Im Magazin von Gastro Times findest du Frühstückscafés, regionale Spezialitäten und Rezepte zum Nachkochen. Mit Fotos und Tipps aus der Redaktion.',
+        'Dans le journal de Gastro Times, découvrez où prendre le petit déjeuner, quelles spécialités goûter et quoi cuisiner chez vous. Photos et conseils de la rédaction.');
       image='assets/brand/app-512.png';alt=t('Газета Gastro Times','Gastro Times Journal','Revista Gastro Times','Gastro Times Magazin','Journal Gastro Times');
     }else if(isPost(path)&&post?.id===key){
       if(foreign&&!translated)return null;
@@ -313,7 +338,8 @@
 
     if(path)crumbs.push([path,name]);
     description=kind==='place'?clean(description):trim(description);
-    title=clean(title)+(path?' | '+brand:'');
+    title=clean(title);
+    if(path&&!title.toLowerCase().includes(brand.toLowerCase())&&title.length+brand.length+3<=70)title+=' | '+brand;
     const imageURL=story?image:origin+image;
     // On venue pages the FoodEstablishment entity already carries the image and review.
     const page={'@type':type,'@id':urlHere+'#page',name:title,url:urlHere,
