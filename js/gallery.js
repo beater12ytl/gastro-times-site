@@ -55,6 +55,8 @@ const Gallery=(()=>{
   const action=gtL('Смотреть фото','View photos');
   const external=target?`<a class="btn photo-call" href="${safe(target.url)}" target="_blank" rel="noopener noreferrer"
    aria-label="${safe(action+' · '+name)}">${icon('camera',21)}${action}<span aria-hidden="true">↗</span></a>`:'';
+  const guideLink=target?.guide?`<a class="photo-guide" href="${safe(target.guide)}" target="_blank" rel="noopener noreferrer"
+   aria-label="${safe(action+' · MICHELIN Guide')}">MICHELIN Guide <span aria-hidden="true">↗</span></a>`:'';
   root.hidden=false;
   function render(strip){
    const count=photos.length||Number(place.onlinePhotos)||0;
@@ -64,7 +66,7 @@ const Gallery=(()=>{
    root.innerHTML=`<section class="photo-page" aria-label="${gtL('Фотографии заведения','Venue photos')}">
     <div class="photo-outside">
      <div><h2>${gtL('Фотографии','Photos')}</h2>${hint?'<p>'+safe(hint)+'</p>':''}</div>
-     <div class="photo-buttons">${external}${local}</div>
+     <div class="photo-buttons">${external}${local}${guideLink}</div>
     </div>
     <div class="photo-load-note" role="status"></div>
     ${strip?'<div class="photo-row"></div>':''}</section>`;

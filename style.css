@@ -715,6 +715,8 @@ dialog.album-full.leaving{animation:albumFade .21s ease both reverse}
 .photo-buttons a,.photo-buttons button{overflow-wrap:anywhere;white-space:normal;max-width:100%;text-align:left}
 .photo-buttons [aria-busy=true]{cursor:progress;opacity:.72}
 .photo-buttons .photo-all{font-weight:500}
+.photo-buttons .photo-guide{display:inline-flex;align-items:center;gap:4px;min-height:40px;color:var(--red);font:500 .85rem/1.35 var(--sans,Arial,sans-serif);text-decoration:underline;text-underline-offset:3px}
+.photo-guide span{text-decoration:none}
 .album-error{text-align:center}
 .album-error .photo-call{margin-top:6px;color:var(--control)}
 @media(max-width:720px){
