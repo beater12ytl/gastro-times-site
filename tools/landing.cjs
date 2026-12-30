@@ -77,7 +77,7 @@ function landing(out){
     fs.mkdirSync(dir,{recursive:true});
     emit(old+'index.html',redirect(u.pathname,url));
   }
-  const places=JSON.parse(fs.readFileSync(path.join(out,'js/data/places.js'),'utf8').replace(/^\s*window.PLACES\s*=\s*/,'').replace(/;\s*$/,''));
+  const places=JSON.parse(fs.readFileSync(path.join(__dirname,'..','js/data/places.js'),'utf8').replace(/^\s*window.PLACES\s*=\s*/,'').replace(/;\s*$/,''));
   for(const p of places)if(p.slug){
     const target='/ru/place/'+p.slug+'/';
     const old='place/'+p.id+'/';fs.mkdirSync(path.join(out,old),{recursive:true});

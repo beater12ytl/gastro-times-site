@@ -72,6 +72,7 @@ function compile(output,transform=html=>html,paper=publishedPaper()){
   const en=JSON.parse(read('js/data/english.js').replace(/^window\.GTEnglish\s*=\s*/,'').replace(/;\s*$/,''));
   assert.equal(new Set(places.map(p=>p.id)).size,places.length,'Duplicate venue ID');
   assert.equal(new Set(guide.cities.map(c=>c.key)).size,guide.cities.length,'Duplicate city ID');
+  console.log('Venue information',require('./visit-check.cjs')(places));
   const publishedIds=new Set(places.map(p=>p.id));
   for(const p of places)if(p.slug){
     assert(/^[a-z0-9-]{1,70}$/.test(p.slug)&&!publishedIds.has(p.slug),'Invalid or duplicate venue address '+p.slug);

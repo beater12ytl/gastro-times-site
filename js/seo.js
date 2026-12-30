@@ -261,7 +261,7 @@
       const photo=photos?.[key]?.[0];
       image=photo?.file||'assets/venues/'+key+'.webp';
       alt=(photo?.kind||t('Карандашный рисунок','Pencil sketch','Dibujo a lápiz','Bleistiftzeichnung','Dessin au crayon'))+' · '+p.name;
-      entity={'@type':'FoodEstablishment','@id':urlHere+'#venue',name:p.name,url:urlHere,
+      entity={'@type':'FoodEstablishment',name:p.name,url:urlHere,
         image:origin+image,description:p.review||p.reason,
         address:{'@type':'PostalAddress',streetAddress:p.address,addressLocality:c.name,addressCountry:c.country},
         ...(p.mapUrl?{hasMap:p.mapUrl}:{}),
@@ -365,7 +365,8 @@
     if(path&&!title.toLowerCase().includes(brand.toLowerCase())&&title.length+brand.length+3<=70)title+=' | '+brand;
     const imageURL=story?image:origin+image;
     // On venue pages the FoodEstablishment entity already carries the image and review.
-    const page={'@type':type,'@id':urlHere+'#page',name:title,url:urlHere,
+    // The restaurant is embedded in mainEntity. Only referenced nodes need a separate graph ID.
+    const page={'@type':type,...(kind==='place'?{}:{'@id':urlHere+'#page'}),name:title,url:urlHere,
       inLanguage:lang,isPartOf:{'@id':website['@id']},...(kind==='place'?{}:{description,image:imageURL})};
     const graph=[website,page];
     if(!path){

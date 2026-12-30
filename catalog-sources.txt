@@ -8,6 +8,9 @@ https://guide.michelin.com/
 © OpenStreetMap contributors. Data available under the Open Database License (ODbL).
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
+Regular opening hours derived from OpenStreetMap are distributed separately under ODbL at
+https://gastrotimes.site/js/osm-hours.js
+Each record includes a link to the original object and the date of the map snapshot.
 
 Michelin My Maps
 https://github.com/ngshiheng/michelin-my-maps

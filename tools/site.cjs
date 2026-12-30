@@ -8,7 +8,9 @@ const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const sha=x=>crypto.createHash('sha256').update(x).digest('hex').slice(0,14);
 const seo=require('./seo.cjs'),paper=seo.publishedPaper();
 const apk=read('js/install.js').match(/downloads\/[\w.-]+\.apk/)[0];
+const dataBundle='js/data/places.js';
 const copy=(from,to)=>{
+ if(from===path.join(root,dataBundle))return; // Built from the same five scripts below.
  if(from===path.join(root,'js','paper-en.js'))return emit('js/paper-en.js',paper.client);
  // Archive builds stay tracked in git and on the original download host.
  if(from.endsWith('.apk') && from!==path.join(root,apk))return;
@@ -26,7 +28,7 @@ for(const name of fs.readdirSync(root)){
 emit('catalog-sources.txt',read('catalog-sources.txt'));
 const refs=[...read('index.html').matchAll(/(?:src|href)="((?:js\/|assets\/|[\w-]+\.css|site\.webmanifest)[^"?]*)(\?v=[^"]*)?"/g)];
 const versions=new Map(refs.map(([,file,version])=>{
- const stamp=sha(fs.readFileSync(path.join(out,file)));
+ const stamp=sha(fs.readFileSync(path.join(file===dataBundle?root:out,file)));
  return [file+(version||''),file+'?v='+stamp];
 }));
 // Inject only in public HTML. The Android WebView and standalone local sources stay offline.
@@ -54,7 +56,20 @@ assert(split>0,'Missing locale initializer');
 const shared=scripts.slice(0,split),web=bundle('js/guide.js',scripts.slice(split));
 const tag=u=>'<script src="'+u+'"></script>';
 const url=f=>f+'?v='+sha(fs.readFileSync(path.join(out,f)));
-const globalFiles=shared.map(url).map(tag).join('');
+// One cacheable data bundle across all five languages. The two large dictionaries
+// use the same lossless encoder and round-trip checks as the Android catalogue.
+// Keep the old public entry path valid for previous cached HTML revisions.
+const sourceFiles=Object.fromEntries(shared.map(file=>['site/'+file,read(file)]));
+require('./compact.cjs').compact(sourceFiles);
+const sharedCode=shared.map(file=>{
+ const src=sourceFiles['site/'+file];
+ if(file===dataBundle||file==='js/data/english.js')return src;
+ const i=src.indexOf('=')+1;
+ return src.slice(0,i)+JSON.stringify(JSON.parse(src.slice(i).replace(/;\s*$/,'')))+';';
+}).join('\n;\n');
+new (require('node:vm').Script)(sharedCode,{filename:dataBundle});
+emit(dataBundle,sharedCode);
+const globalFiles=tag(dataBundle+'?v='+sha(sharedCode));
 const languageScripts=Object.fromEntries(['ru','en','es','de','fr'].map(code=>{
  const dict=['es','de','fr'].includes(code)?tag(url('js/data/dict-'+code+'.js')):'';
  return [code,globalFiles+dict+tag(web)];
@@ -68,7 +83,7 @@ const count=seo.compile(out,(raw,file)=>{
     .replace('</head>','<link rel="stylesheet" href="'+style+'"></head>')
     .replace(/<script src="js\/config\.js[^"]*"><\/script>[\s\S]*?<script src="js\/app\.js[^"]*"><\/script>/,()=>languageScripts[lang])
     .replace('href="site.webmanifest"','href="app-'+lang+'.webmanifest"');
-  const html=versioned(compact).replace('<body>',()=>'<body>\n'+counter);
+  const html=versioned(compact.replace(/>\n+?(?=<)/g,'>')).replace('<body>',()=>'<body>\n'+counter);
   if(file!=='404.html')assert(html.includes('js/guide.js?v='),'No UI bundle in '+file);
   assert.equal(html.split('<!-- Yandex.Metrika counter -->').length,2,'Expected one Metrika counter in '+file);
   return html;
