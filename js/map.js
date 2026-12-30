@@ -219,7 +219,9 @@
       for (const g of groups) {
         const x=Math.round(g.x*s)-ox, y=Math.round(g.y*s)-oy;
         if (x<0 || y<0 || x>w || y>h) continue;
-        const key=g.items.map(q=>q.i).join('.');
+        // Groups only change on zoom or selection. Don't rebuild a string
+        // of thousands of place indices on every scroll or drag frame.
+        const key=g.signature??=g.items.map(q=>q.i).join('.');
         keys.add(key);
         let el=symbols.get(key);
         if(!el){
@@ -442,6 +444,7 @@
     io.observe(root);ro.observe(root);resize();
     return ()=>{
       dead=true;controller.abort();io.disconnect();ro.disconnect();cancelAnimationFrame(frame);
+      if(usingAtlas)window.GTAtlas?.release?.(tiles);
       for(const img of images.values())removeImage(img);
       images.clear();symbols.clear();fingers.clear();root.remove();
     };

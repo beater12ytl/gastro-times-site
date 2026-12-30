@@ -54,6 +54,8 @@ for(const f of fs.readdirSync(path.join(site,'assets'))){
   fs.cpSync(path.join(site,'assets',f),path.join(root,'assets',f),{recursive:true});
 }
 patch('index.html',[
+ ['<link rel="icon" href="/favicon.ico">','<link rel="icon" href="assets/icon.svg">'],
+ ['<link rel="icon" sizes="120x120" href="/favicon.png">',''],
  ['<script src="js/seo.js?v=4a"></script>',''],
  ['<script src="js/locales.js',extra.map(code=>'<script src="js/data/dict-'+code+'.js"></script>\n').join('')+'<script src="js/locales.js'],
  ['<link rel="manifest" href="site.webmanifest">',''],

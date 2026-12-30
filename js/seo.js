@@ -3,8 +3,10 @@
 (function(factory){
   if(typeof module==='object'&&module.exports)module.exports=factory;
   else window.GTSeo=factory(window.GUIDE,window.PLACES,window.EDITORIAL,window.PHOTOS,window.GT_CLOUD?.base,
-    window.GTLang||window.GTPrefs?.lang||window.GTEN===true,window.GTPaperLocalized||window.GTPaperEnglish,window.GTPaperLanguages);
-})(function createGuideSeo(guide,places,editorial,photos,cloudBase,language='ru',editions={},articleLangs={}){
+    window.GTLang||window.GTPrefs?.lang||window.GTEN===true,window.GTPaperLocalized||window.GTPaperEnglish,window.GTPaperLanguages,window.GTCuisines);
+})(function createGuideSeo(guide,places,editorial,photos,cloudBase,language='ru',editions={},articleLangs={},cuisines){
+  const venueInfo=typeof module==='object'&&module.exports?require('./venue-info.js'):window.GTVenueInfo;
+  const cityIntro=typeof module==='object'&&module.exports?require('./city-intro.js'):window.GTCityIntro;
   const codes=['ru','en','es','de','fr'],lang=language===true?'en':codes.includes(language)?language:'ru';
   const foreign=lang!=='ru',locale={ru:'ru-RU',en:'en-GB',es:'es-ES',de:'de-DE',fr:'fr-FR'}[lang];
   const t=(ru,en,es,de,fr)=>lang==='en'?en:lang==='es'?es:lang==='de'?de:lang==='fr'?fr:ru;
@@ -168,7 +170,8 @@
   function forPath(rawPath,post){
     const path=aliases.get(normalizePath(rawPath))||normalizePath(rawPath);
     const [kind,key,extra]=path.split('/');
-    if(extra!==undefined)return null;
+    const listing=kind==='city'&&extra?cuisines?.pages.get(path):null;
+    if(extra!==undefined&&!listing)return null;
     const urlHere=url(path);
     let name,title,description,entity,story;
     let type='WebPage',image='assets/cafe.webp',alt=t('Летнее кафе в гиде ','A street café in ','Terraza de un café en ','Straßencafé bei ','Terrasse de café dans ')+brand;
@@ -214,13 +217,27 @@
         'Elige una ciudad y camina entre dos paradas para comer con un lugar de interés en el camino. Consulta la distancia, el tiempo a pie y qué pedir.',
         'Wähle eine Stadt und spaziere von einem Lokal zum nächsten. Jede Route zeigt eine Sehenswürdigkeit, die Entfernung, die Gehzeit und Tipps zur Speisekarte.',
         'Choisissez une ville et reliez deux bonnes adresses en passant par un site à découvrir. Consultez la distance, le temps de marche et les plats à goûter.');
+    }else if(listing){
+      type='CollectionPage';
+      const {items,group,n}=listing;
+      name=title=listing.title;
+      description=listing.title+'. '+listing.intro(price);
+      if(description.length>167)description=listing.title+'. '+listing.short;
+      cityCrumb(cityByKey.get(key));
+      if(n>1)crumbs.push([group.path,group.subject]);
+      image='assets/venues/'+items[0].id+'.webp';alt=items[0].name+' · '+group.name;
+      entity={'@type':'ItemList','@id':urlHere+'#places',numberOfItems:items.length,
+        itemListElement:items.map((p,i)=>({'@type':'ListItem',position:i+1,url:url('place/'+p.id)}))};
     }else if(kind==='city'&&cityByKey.has(key)){
       type='CollectionPage';
       const c=cityByKey.get(key);
       name=c.name;
       title=t(`Где поесть ${cityIn(c)} — рестораны и кафе`,`Where to eat ${cityIn(c)} — restaurants and cafés`,
         `Dónde comer ${cityIn(c)} — restaurantes y cafeterías`,`Essen gehen ${cityIn(c)} — Restaurants und Cafés`,`Où manger ${cityIn(c)} — restaurants et cafés`);
-      description=count(places.filter(p=>p.city===key).length)+t(' ',' to eat ',' para comer ',' ',' ')+cityIn(c)+'. '+c.text;
+      const list=places.filter(p=>p.city===key),{picks,special}=cityIntro.select(c,list,lang);
+      description=special?.text||count(list.length)+t(' ',' to eat ',' para comer ',' ',' ')+cityIn(c)+'. '+c.text;
+      if(picks.length)entity={'@type':'ItemList','@id':urlHere+'#recommendations',numberOfItems:picks.length,
+        itemListElement:picks.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.name,url:url('place/'+p.id)}))};
       art(c);
     }else if(kind==='place'&&placeById.has(key)){
       const p=placeById.get(key), c=cityByKey.get(p.city);
@@ -232,7 +249,12 @@
       title=p.name+', '+(branches.has(p.city+'/'+p.name)?p.address+', ':'')+c.name;
       const compact=t('цены','prices','precios','Preise','prix');
       // Keep venue names and branch addresses intact. Shorten the generic tail first.
-      const suffix=[tail,compact].find(s=>title.length+s.length+brand.length+6<=70);
+      const visit=venueInfo.get(p),options=[];
+      if(visit?.menu)options.push(t('меню','menu','carta','Speisekarte','carte'));
+      if(visit?.hours)options.push(t('часы работы','hours','horarios','Öffnungszeiten','horaires'));
+      if(visit?.booking||visit?.phone)options.push(t('бронь','reservations','reservas','Reservierung','réservation'));
+      const practical=options.length?new Intl.ListFormat(lang,{type:'conjunction'}).format(options):'';
+      const suffix=[practical,options[0],tail,compact].filter(Boolean).find(s=>title.length+s.length+brand.length+6<=70);
       if(suffix)title+=' — '+suffix;
       description=venueSummary(p,c,cost);
       cityCrumb(c);
@@ -246,6 +268,7 @@
         ...(p.priceLevel?{priceRange:'$'.repeat(p.priceLevel)}:{}),
         ...(/^\+[1-9]\d{6,14}$/.test(p.phone)?{telephone:p.phone}:{}),
         ...(topic?{servesCuisine:topic}:{}),
+        ...venueInfo.schema(p),
         ...(Number.isFinite(p.lat)&&Number.isFinite(p.lng)?{geo:{'@type':'GeoCoordinates',latitude:p.lat,longitude:p.lng}}:{})};
     }else if(kind==='category'&&/^[1-9]\d*$/.test(key)&&categories[key]){
       type='CollectionPage';

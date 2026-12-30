@@ -5,6 +5,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const createGuideSeo=require('../js/seo.js');
+const venueInfo=require('../js/venue-info.js');
+const cityIntro=require('../js/city-intro.js');
+const createCuisines=require('../js/cuisines.js');
 const {routeCount}=require('../js/ui.js');
 const locales=['ru','en','es','de','fr'];
 const nativeNames={ru:'Русский',en:'English',es:'Español',de:'Deutsch',fr:'Français'};
@@ -100,28 +103,42 @@ function compile(output,transform=html=>html,paper=publishedPaper()){
     fs.mkdirSync(path.dirname(target),{recursive:true});
     fs.writeFileSync(target,file.endsWith('.html')?transform(text,file):text,'utf8');
   }
-  const urls=new Set(),children=[];
+  const urls=new Set(),children=[],report=[],alternates=new Set();
   const encodeXML=(root,lines)=>['<?xml version="1.0" encoding="UTF-8"?>','<'+root+' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',...lines,'</'+root+'>',''].join('\n');
   for(const lang of locales){
     const dict=lang==='ru'?null:lang==='en'?en:require('../js/locales.js')(lang,en);
     const contents=dict?englishGuide(guide,places,editorial,photos,dict,lang):{guide,places,editorial,photos};
     const entries=[];
-    render(contents,lang,{news:paper.news,entries,urls,titles:new Set(),descriptions:new Set(),articleLangs:paper.articleLangs,
+    const cuisines=createCuisines(contents.guide.cities,contents.places,en.places,lang);
+    render(contents,lang,{cuisines,news:paper.news,entries,urls,alternates,titles:new Set(),descriptions:new Set(),articleLangs:paper.articleLangs,
       editions:paper.localized[lang]||{},cloudBase,write});
     const xml=encodeXML('urlset',entries),file='sitemap-'+lang+'.xml';
     assert(entries.length<=50000&&Buffer.byteLength(xml)<50*1024*1024,'Split '+file+' into smaller files');
     write(file,xml);
     children.push('  <sitemap><loc>'+origin+file+'</loc></sitemap>');
+    report.push([lang,entries.length,contents.guide.cities.length,cuisines.pages.size,contents.places.length,
+      paper.news.filter(p=>paper.articleLangs[p.id].includes(lang)).length]);
     console.log(lang,entries.length,'URLs');
+  }
+  for(const href of alternates)assert(urls.has(href),'Missing alternate '+href);
+  if(process.env.GITHUB_STEP_SUMMARY){
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,[
+      '### Gastro Times · sitemap and language checks',
+      'These are published URL counts, not search engine index counts.',
+      '', '| Language | URLs | Cities | Cuisine pages | Places | Journal |',
+      '| --- | ---: | ---: | ---: | ---: | ---: |',
+      ...report.map(row=>'| '+row.join(' | ')+' |'),'',
+      'Verified local canonicals, language counterparts and unique titles and descriptions.',''
+    ].join('\n'));
   }
   write('sitemap.xml',encodeXML('sitemapindex',children));
   write('robots.txt','User-agent: *\nAllow: /\nDisallow: /downloads/\n\nSitemap: https://gastrotimes.site/sitemap.xml\n');
   console.log('SEO HTML',urls.size,'pages ('+locales.join(', ')+'),',paper.news.length,'posts,',places.length,'venues,',editorial.routes.length,'routes,',guide.cities.length,'cities, sitemap.xml, robots.txt and 404.html');
   return urls.size;
 }
-function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,descriptions,editions,articleLangs,cloudBase,write}){
+function render({guide,places,editorial,photos},lang,{cuisines,news,entries,urls,alternates,titles,descriptions,editions,articleLangs,cloudBase,write}){
   const t=(ru,en,es,de,fr)=>lang==='en'?en:lang==='es'?es:lang==='de'?de:lang==='fr'?fr:ru;
-  const seo=createGuideSeo(guide,places,editorial,photos,cloudBase,lang,editions,articleLangs);
+  const seo=createGuideSeo(guide,places,editorial,photos,cloudBase,lang,editions,articleLangs,cuisines);
   const {photoMarkup}=require('../js/paper.js').forLanguage(lang);
   const posts=news.map(post=>{
     assert(typeof post.id==='string'&&seo.isPost('paper/'+post.id),'Invalid post identifier');
@@ -167,6 +184,21 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
   function rows(list){
     return '<ul class="guide-index">'+list.map(p=>`<li>${venueLink(p)} · ${escape(byCity.get(p.city).name)} · ${escape(price(p))}</li>`).join('')+'</ul>';
   }
+  function cuisineLinks(c){
+    const choices=cuisines.byCity.get(c.key);
+    if(!choices.length)return '';
+    return '<section class="section">'+section(cuisines.label)+'<nav class="row">'+
+      choices.map(g=>link(g.path,g.cuisine+' · '+g.items.length,'textlink')).join('')+'</nav></section>';
+  }
+  function cuisineList(entry){
+    const {group,start,items}=entry;
+    const pages=group.pages.length<2?'':'<nav class="row">'+group.pages.map(p=>p===entry?
+      '<b aria-current="page">'+p.n+'</b>':link(p.path,cuisines.pageLabel+' '+p.n,'textlink')).join('')+'</nav>';
+    return head(count(group.items.length),entry.title,entry.intro(price))+
+      '<ol class="guide-index" start="'+(start+1)+'">'+items.map(p=>
+        '<li>'+venueLink(p)+' · '+escape(price(p))+'<br>'+escape(p.address)+'<p>'+escape(p.reason)+'</p></li>'
+      ).join('')+'</ol>'+pages;
+  }
   const osm=ext('https://www.openstreetmap.org/copyright','© OpenStreetMap contributors','textlink');
   const trip=(r,full=false)=>{
     const {stops,orders,distance,minutes}=seo.walk(r);
@@ -185,11 +217,13 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
   const photosOf=p=>(photos[p.id]||[]).map(photo=>`<figure><img src="${escape(photo.file)}" alt="${escape(photo.kind)} · ${escape(p.name)}" loading="lazy" decoding="async"><figcaption>${ext(photo.source,t('Источник снимка','Photo source','Fuente de la foto','Bildquelle','Source de la photo'))}${photo.author?' · '+escape(photo.author):''}${photo.licenseUrl?' · '+ext(photo.licenseUrl,photo.license):''}</figcaption></figure>`).join('');
   function venue(p){
     const c=byCity.get(p.city);
-    const heading=`<div class="opening"><div class="eyebrow">${escape(p.note)}</div><h1>${escape(p.name)}</h1><div class="info">${escape(p.cuisine)} · ${escape(price(p))}</div><p>${escape(c.name)}, ${escape(p.address)}</p>${link('category/'+p.cat,categories[p.cat],'textlink')}</div>`;
+    const group=cuisines.byVenue.get(p.id);
+    const topic=group?link(group.path,p.cuisine,'textlink'):escape(p.cuisine);
+    const heading=`<div class="opening"><div class="eyebrow">${escape(p.note)}</div><h1>${escape(p.name)}</h1><div class="info">${topic} · ${escape(price(p))}</div><p>${escape(c.name)}, ${escape(p.address)}</p>${link('category/'+p.cat,categories[p.cat],'textlink')}</div>`;
     const attrs=[[t('Зачем идти','Why go','Por qué ir','Warum es sich lohnt','Pourquoi y aller'),p.menuTip||p.dish===p.reason?'':p.reason],
       [p.menuTip?t('Как выбрать','How to choose','Cómo elegir','Tipps zur Auswahl','Comment choisir'):t('Что попробовать','What to try','Qué probar','Was sich zu probieren lohnt','À goûter'),p.dish],
       [t('Когда идти','When to go','Cuándo ir','Wann hingehen','Quand y aller'),p.occasions.map(i=>occasions[i]).join(' · ')],[t('Особенности','Features','Características','Besonderheiten','Particularités'),p.features.join(' · ')]];
-    const article=`<div class="article"><p class="lead">${escape(p.review)}</p><dl>${attrs.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${escape(v)}</dd>`).join('')}</dl>${p.uncertain?'<p class="aside">'+escape(p.uncertain)+'</p>':''}</div>`;
+    const article=`<div class="article"><p class="lead">${escape(p.review)}</p>${venueInfo.html(p,lang)}<dl>${attrs.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${escape(v)}</dd>`).join('')}</dl>${p.uncertain?'<p class="aside">'+escape(p.uncertain)+'</p>':''}</div>`;
     const gallery=photosOf(p);
 
     const map=ext(p.mapUrl,t('На карте','View map','Ver en el mapa','Auf der Karte ansehen','Voir la carte'),'btn');
@@ -244,13 +278,15 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
   function contents(meta){
     const [kind,key]=meta.path.split('/');
     const c=byCity.get(key);
+    const cuisine=cuisines.pages.get(meta.path);
+    if(cuisine)return cuisineList(cuisine);
     switch(kind){
       case '':return home();
       case 'catalog':return head(guide.title,placesLabel,meta.description)+
         `<div class="article prose">${ordered.map(city=>`<p>${link('city/'+city.key,city.name,'textlink')} · ${count(cityPlaces(city).length)} · ${link('routes/'+city.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes'),'textlink')}</p>`).join('')}</div>${categoriesNav()}`;
       case 'city':return `<section class="city-cover">${head(count(cityPlaces(c).length),c.name,c.text)}${picture(c.art,t('Городской набросок · ','City sketch · ','Boceto urbano · ','Stadtskizze · ','Croquis de la ville · ')+c.name,'',false)}</section>`+
         `<nav class="citytools">${link('routes/'+c.key,t('Маршруты ','Food walks ','Rutas gastronómicas ','Kulinarische Spaziergänge ','Balades gourmandes ')+c.in,'textlink')}${link('catalog',placesLabel,'textlink')}</nav>`+
-        rows(cityPlaces(c))+categoriesNav();
+        cityIntro.html(c,cityPlaces(c),cityRoutes(c),lang,link)+rows(cityPlaces(c))+cuisineLinks(c)+categoriesNav();
       case 'category':return head(t('Категория','Category','Categoría','Kategorie','Catégorie'),categories[key],guide.categoryIntro?.[key])+rows(places.filter(p=>p.cat===Number(key)));
       case 'place':return venue(byId.get(key));
       case 'collections':return head(guide.title,meta.name,meta.description)+groups();
@@ -318,11 +354,12 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
     return template.replace(oldHead,()=>headHtml).replace(oldBody,()=>bodyHtml);
   }
   const routeKeys=['','catalog','about','install','collections','paper','routes','map',
+    ...cuisines.pages.keys(),
     ...cities.flatMap(c=>['city/'+c.key,'routes/'+c.key]),
     ...categories.slice(1).map((_,i)=>'category/'+(i+1)),
     ...selections.map(s=>'collection/'+s.id),...routes.map(r=>'route/'+r.id),...places.map(p=>'place/'+p.id)];
   assert.equal(new Set(routeKeys).size,routeKeys.length,'Duplicate URL');
-  for(const key of routeKeys)assert(/^(?:[a-z][a-z0-9-]*(?:\/[a-z0-9_-]+)?)?$/.test(key),'Invalid URL slug '+key);
+  for(const key of routeKeys)assert(/^(?:[a-z][a-z0-9-]*(?:\/[a-z0-9_-]+)?|city\/[a-z0-9_-]+\/[a-z0-9-]+(?:\/[1-9]\d*)?)?$/.test(key),'Invalid URL slug '+key);
   for(const p of places){
     assert(byCity.has(p.city)&&categories[p.cat]&&Number.isInteger(p.cat)&&p.cat>0,'Missing category or city for '+p.id);
     assert(fs.existsSync(path.join(root,'assets/venues',p.id+'.webp')),'Missing artwork for '+p.id);
@@ -333,6 +370,15 @@ function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,d
   }
   function emitPage(meta){
     assert(meta&&meta.url,'Missing metadata');
+    assert.equal(meta.url,origin.slice(0,-1)+pathFor(meta.path),meta.url);
+    assert.equal(meta.alternates?.[lang],meta.url,'Missing self-reference for '+meta.url);
+    const editions=meta.story?articleLangs[meta.path.slice(6)]:locales;
+    for(const code of editions){
+      const href=meta.alternates[code];
+      assert.equal(href,origin.slice(0,-1)+pathFor(meta.path,code),'Incorrect alternate for '+meta.url);
+      alternates.add(href);
+    }
+    assert.equal(meta.alternates['x-default'],meta.path?(meta.alternates.en||meta.alternates.ru):origin,meta.url);
     assert(!urls.has(meta.url),'Duplicate canonical URL '+meta.url);
     assert(!titles.has(meta.title),'Duplicate title '+meta.title);
     assert(!descriptions.has(meta.description),'Duplicate description '+meta.description);

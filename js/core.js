@@ -66,6 +66,7 @@ const publicVenuePaths=new Map(places.filter(p=>p.slug).map(p=>['place/'+p.id,'p
 const storedVenuePaths=new Map([...publicVenuePaths].map(([id,path])=>[path,id]));
 const internalPath=path=>storedVenuePaths.get(path)||path;
 const publicPaths=new Set(['catalog','about','collections','install','paper','routes','map',
+ ...GTCuisines.pages.keys(),
  ...cities.flatMap(c=>['city/'+c.key,'routes/'+c.key]),...places.map(p=>'place/'+p.id),
  ...routes.map(r=>'route/'+r.id),...G.selections.map(s=>'collection/'+s.id),
  ...categories.slice(1).map((_,i)=>'category/'+(i+1))]);
@@ -73,6 +74,15 @@ const isPaperPost=path=>/^paper\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.
 const isPublicPath=path=>publicPaths.has(path)||isPaperPost(path);
 const linkURL=(path='',query={},share=false)=>{
  path=internalPath(path);
+ // A public cuisine is encoded once, including map → list switches and shares.
+ if(path.startsWith('city/')&&query.cuisine){
+  const listing=GTCuisines.pages.get(path);
+  const match=listing?.group||GTCuisines.choice(path.slice(5),query.cuisine);
+  if(match){
+   if(!listing)path=match.path;
+   query={...query};delete query.cuisine;
+  }
+ }
  const url=share&&window.GTPhone?new URL('https://gastrotimes.site/'):new URL(rootURL.href);
  const web=(!window.GTPhone||share)&&url.protocol!=='file:';
  const untranslated=GTEN&&isPaperPost(path)&&!Paper.hasEdition(path.slice(6));
@@ -242,8 +252,9 @@ function home(){
  <h1>${gtL("У каждого города","Every city has")}<br><em>${gtL("свой вкус","its own flavour")}${underline}</em></h1>
  <p>${count(places.length)} ${gtL("в","in")} ${cities.length} ${(GTEN?cities.length===1:cities.length%10===1&&cities.length%100!==11)?gtL('городе',"city"):gtL('городах',"cities")}${gtL(". От завтрака до ужина.",". From breakfast to dinner.")}</p>
  <div class="row">${btn('roll',icon('random',23)+gtL('Куда пойдём?',"Where shall we go?"),'btn primary')}${btn('quiz',icon('quiz')+gtL('По настроению',"By mood"),'btn')}</div>
- <div class="gt-home-links">${nearButton()}${window.GTPhone?'':Install.homeBadge()}</div></div>
+ <div class="gt-home-links">${nearButton()}</div></div>
  <div class="scene">${picture('cafe','',gtL('Карандашный набросок летнего кафе с красным навесом, кофе и круассаном',"Pencil sketch of a café with a red awning, coffee and a croissant"),false)}</div></section>
+ ${window.GTPhone?'':Install.homeBadge()}
  <section class="cities" id="cities"><div class="section-head"><h2>${gtL("Выберите город","Choose a city")}</h2><i></i>${link('catalog',gtL('Все места',"All places"),'textlink')}</div>
  ${citySearch()}<div class="postcards">${cityOrders[cityOrder].map((c,i)=>cityTarget(c,`<div class="sketch${c.world?' gt-panorama':''}">${picture(c.art,'',c.name,i>3)}</div><div class="caption"><h3>${c.name}<small class="gt-region">${safe(regionOf(c))}</small></h3><span>${count(cityCounts.get(c.key))}</span></div>`,'postcard')).join('')}</div></section>
  <section class="section"><div class="section-head"><h2>${gtL("Подборки редакции","Editors’ collections")}</h2><i></i>${link('collections',gtL('Все подборки',"All collections"),'textlink')}</div>${collectionGrid()}</section>
@@ -284,17 +295,18 @@ function walkOffer(p){
   <b>${safe(r.title)}</b><span>${first?gtL('Финиш','Finish'):gtL('Старт','Start')} · ${safe(other.name)}</span>`,'walk-offer');
 }
 function detail(p){
+ const cuisineGroup=GTCuisines.byVenue.get(p.id);
  const city=cityOf(p.city),book=G.booking[p.id];
  const mapUrl=p.mapUrl||`https://yandex.ru/maps/?ll=${p.lng},${p.lat}&z=17&pt=${p.lng},${p.lat},pm2rdm`;
  return `<nav class="crumbs">${link('city/'+p.city,city.name)} / ${link('category/'+p.cat,categories[p.cat],'',{city:p.city})}</nav>
  <article class="detail"><div class="opening"><div class="eyebrow">${safe(p.note)}</div><h1>${safe(p.name)}</h1>
- <div class="info gt-bill"><span>${safe(p.cuisine)}</span><span>${bill(p)}</span></div><small class="gt-bill-note">${priceNote(p)}</small>
+ <div class="info gt-bill"><span>${cuisineGroup?link(cuisineGroup.path,safe(p.cuisine),'textlink'):safe(p.cuisine)}</span><span>${bill(p)}</span></div><small class="gt-bill-note">${priceNote(p)}</small>
  <p>${icon('pin',18)} ${safe(p.address)}</p>
  ${p.phone&&/^\+[1-9]\d{6,14}$/.test(p.phone)?'<a class="textlink" href="tel:'+p.phone+'">'+p.phone+'</a>':''}
  <div class="row">${saveBtn(p,true)}${btn('visit',icon('visit')+gtL('<span>Уже был здесь</span>',"<span>I’ve been here</span>"),'btn',p.id)}${btn('share',icon('share'),'ico','place/'+p.id,gtL('Поделиться',"Share"))}</div></div>
  <figure>${venuePicture(p,false)}<figcaption>${gtL("Карандашный эскиз ·","Pencil sketch ·")} Gastro Times</figcaption></figure>
  <div id="venue-photos"></div>
- <div class="article"><p class="lead">${safe(p.review)}</p>
+ <div class="article"><p class="lead">${safe(p.review)}</p>${GTVenueInfo.html(p,GTLang)}
  <dl>${[[gtL('Зачем идти',"Why go"),p.menuTip?p.dish:p.reason],[p.menuTip?gtL('Как выбрать','Choosing a dish'):gtL('Что попробовать',"What to try"),p.dish],[gtL('Когда идти',"When to go"),p.occasions.map(n=>occasions[n]).join(' · ')],[gtL('Особенности',"Features"),p.features.join(' · ')]].filter(([k,v])=>k===gtL('Зачем идти',"Why go")?normalize(v)!==normalize(p.dish):!city.world||p.menuTip||k!==gtL('Что попробовать','What to try')).map(([k,v])=>`<dt>${k}</dt><dd>${safe(v)}</dd>`).join('')}</dl>
  ${p.uncertain?`<p class="aside">${safe(p.uncertain)}</p>`:''}
  </div>

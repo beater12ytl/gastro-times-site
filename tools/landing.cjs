@@ -50,7 +50,7 @@ function landing(out){
     '<script type="application/ld+json">'+JSON.stringify(website)+'</script>',
     '<link rel="canonical" href="'+origin+'/"><link rel="alternate" hreflang="x-default" href="'+origin+'/">',
     ...items.map(([l])=>'<link rel="alternate" hreflang="'+l+'" href="'+origin+'/'+l+'/">'),
-    '<link rel="icon" href="/assets/icon.svg"><link rel="manifest" href="/site.webmanifest">',
+    '<link rel="icon" href="/favicon.ico"><link rel="icon" href="/favicon.png" sizes="120x120" type="image/png"><link rel="apple-touch-icon" href="/assets/brand/touch-180.png"><link rel="manifest" href="/site.webmanifest">',
     '<script>('+choose.toString()+')()</script>',
     '<style>body{display:grid;place-items:center;min-height:90vh;background:#f9f6ec;color:#29241d;text-align:center}main{width:min(90vw,540px)}h1{font:italic 3.2rem Georgia,serif}nav{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}a{color:inherit;border:1px solid #aa9880;border-radius:4px;padding:.9em;font:1rem system-ui}a:hover,a:focus{color:white;background:#9c3627}</style></head>',
     '<body><main><h1>Gastro Times</h1><p>'+description+'</p><nav aria-label="Choose a language">',

@@ -1,0 +1,16 @@
+.gt-city-notes{margin:0 0 18px;border-block:1px solid var(--line);overflow-wrap:anywhere}
+.gt-city-notes summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;cursor:pointer;list-style:none}
+.gt-city-notes summary::-webkit-details-marker{display:none}
+.gt-city-notes h2{color:var(--ink);font:normal 1.24rem/1.26 var(--serif);margin:0}
+.gt-city-notes summary:after{content:"+";font:normal 1.5rem/1 var(--serif);color:var(--red)}
+.gt-city-notes[open] summary:after{content:"−"}
+.gt-city-notes summary:hover h2{color:var(--red)}
+.gt-city-notes p{font:1.07rem/1.48 var(--serif);margin:0 0 14px;max-width:49em}
+.gt-city-notes ul{list-style:none;margin:0;padding:0 0 14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.gt-city-notes li{display:grid;align-content:start;justify-items:start;gap:3px}
+.gt-city-notes .textlink{display:inline;white-space:normal;text-align:start}
+.gt-city-notes li .textlink{font-weight:bold}
+.gt-city-notes li span{font:1rem/1.35 var(--serif)}
+.gt-city-notes small,.gt-city-walk{color:var(--muted);font-size:.88rem}
+.gt-city-walk{padding:10px 0 14px;border-top:1px dotted var(--line)}
+@media(max-width:670px){.gt-city-notes ul{grid-template-columns:1fr;gap:12px}.gt-city-notes h2{font-size:1.12rem}}

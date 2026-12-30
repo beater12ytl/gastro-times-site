@@ -20,7 +20,7 @@ const copy=(from,to)=>{
  else fs.copyFileSync(from,to);
 };
 for(const name of fs.readdirSync(root)){
- if(['assets','venue-photos','downloads','js','site.webmanifest','CNAME','.nojekyll'].includes(name)||/^[\w-]+\.css$|^[0-9a-f]{32}\.txt$/.test(name))
+ if(['assets','favicon.ico','favicon.png','venue-photos','downloads','js','site.webmanifest','CNAME','.nojekyll'].includes(name)||/^[\w-]+\.css$|^[0-9a-f]{32}\.txt$/.test(name))
    copy(path.join(root,name),path.join(out,name));
 }
 emit('catalog-sources.txt',read('catalog-sources.txt'));

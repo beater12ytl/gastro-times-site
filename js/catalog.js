@@ -77,7 +77,7 @@ function facetOptions(list,field,query){
  const add=(id,label)=>{if(!names.has(id))names.set(id,label)};
  for(const p of list){
   const en=canonicalPlace(p);
-  if(field==='cuisine')add(en.cuisine,p.cuisine);
+  if(field==='cuisine')add(en.cuisine,GTCuisines.byVenue.get(p.id)?.cuisine||p.cuisine);
   else en.features.forEach((v,i)=>add(v,p.features[i]||v));
  }
  for(const [id,label] of names){
@@ -106,19 +106,33 @@ function filtered(list,f){
  return list.filter(p=>(!f.city||p.city===f.city)&&(!f.area||p.mountain===(f.area==="mountain"))&&(!f.cat||p.cat===+f.cat)&&affordable(p,f.budget,f.city)&&(!f.cuisine||cuisines.includes(canonicalPlace(p).cuisine))&&(!f.mood||p.occasions.includes(+f.mood))&&(!f.tag||features.some(x=>canonicalPlace(p).features.includes(x)))&&matches(p,f.q));
 }
 const filterValues=()=>Object.fromEntries(new FormData($('#filters')));
-const input=(q='')=>`<label class="searchbar ym-hide-content">${icon('search')}<input class="ym-disable-keys" type="search" name="q" aria-label="${gtL("Поиск по названию, блюду, кухне","Search by name, dish or cuisine")}" placeholder="${gtL("Название, блюдо или кухня","Name, dish or cuisine")}" value="${safe(q)}" autocomplete="off"></label>`;
+const searchHint={ru:'Название, блюдо или улица',en:'Name, dish or street',es:'Nombre, plato o calle',de:'Name, Gericht oder Straße',fr:'Nom, plat ou rue'}[GTLang];
+const input=(q='')=>`<label class="searchbar ym-hide-content">${icon('search')}<input class="ym-disable-keys" type="search" name="q" aria-label="${searchHint}" placeholder="${searchHint}" value="${safe(q)}" autocomplete="off"></label>`;
+function cuisineLinks(city,listing){
+ const groups=GTCuisines.byCity.get(city)?.filter(g=>g!==listing?.group);
+ return groups?.length?'<section class="section"><div class="section-head"><h2>'+safe(GTCuisines.label)+'</h2><i></i></div><nav class="row">'+
+   groups.map(g=>link(g.path,safe(g.cuisine)+' · '+g.items.length,'textlink')).join('')+'</nav></section>':'';
+}
+function cuisineTitle(city,listing){
+ return '<nav class="crumbs">'+link('',GTCuisines.home)+' / '+link('city/'+city.key,safe(city.name))+
+   (listing.n>1?' / '+link(listing.group.path,safe(listing.group.subject)):'')+'</nav>'+
+   heading(count(listing.group.items.length),safe(listing.title),safe(listing.intro(bill)));
+}
 function catPage(city,category,isMap){
- const c=cityOf(city),f=params;
+ const c=cityOf(city),listing=GTCuisines.pages.get(current);
+ const f=listing?new URLSearchParams(params):params;
+ if(listing)f.set('cuisine',listing.group.value);
  let cityKey=city||f.get('city')||'',cat=category||f.get('cat')||'';
  let set=places.filter(p=>!cityKey||p.city===cityKey);
  const before=f.toString();
  const cuisineOptions=facetOptions(set,'cuisine',f),tagOptions=facetOptions(set,'tag',f);
  if(f.toString()!==before)history.replaceState(history.state,'',linkURL(current,Object.fromEntries(f)));
- const expanded=['budget','tag','mood','cuisine','city'].some(k=>f.get(k))||cat;
- return `${c&&!isMap?`<section class="city-cover">${heading(count(set.length)+gtL(' в гиде'," in the guide"),c.name,c.text, '')}${picture(c.art,'',gtL('Городской набросок',"City sketch"),false)}</section>`:heading(isMap?gtL('Карта',"Map"):category?gtL('Категория',"Category"):G.title,isMap?c.name:category?categories[category]:gtL('Все места',"All places"),category&&!isMap?safe(G.categoryIntro?.[category]||''):'')}
+ const expanded=['budget','tag','mood','city'].some(k=>f.get(k))||!listing&&f.get('cuisine')||cat;
+ return `${listing?'<section data-cuisine-title>'+cuisineTitle(c,listing)+'</section>':c&&!isMap?`<section class="city-cover">${heading(count(set.length)+gtL(' в гиде'," in the guide"),c.name,c.text, '')}${picture(c.art,'',gtL('Городской набросок',"City sketch"),false)}</section>`:heading(isMap?gtL('Карта',"Map"):category?gtL('Категория',"Category"):G.title,isMap?c.name:category?categories[category]:gtL('Все места',"All places"),category&&!isMap?safe(G.categoryIntro?.[category]||''):'')}
  <div class="citytools">${isMap||city?cityTabs(isMap?'map':'city',city,isMap?false:'catalog'):'<span></span>'}
  <div class="row">${nearButton()}${city?link('routes/'+city,icon('route',19)+gtL('Маршруты',"Routes"),'textlink'):''}${btn('roll',icon('random',19)+gtL('Куда пойдём?',"Where shall we go?"),'textlink')}${shareBtn(current)}</div></div>
  ${city==='sochi'?gtL('<nav class="coast ym-hide-content" aria-label="Районы Сочи">',"<nav class=\"coast ym-hide-content\" aria-label=\"Sochi areas\">")+[['',gtL('Все места',"All places")],['coast',gtL('Побережье',"Coast")],['mountain',gtL('Красная Поляна',"Krasnaya Polyana")]].map(([area,title])=>link(current,title,(f.get('area')||'')===area?'on':'',{...Object.fromEntries(f),page:undefined,area})).join('')+'</nav>':''}
+ ${c&&!listing&&!isMap?GTCityIntro.html(c,set,routes.filter(r=>r.city===c.key),GTLang,(key,label,cl)=>link(key,safe(label),cl)):''}
  <form id="filters" data-fixed="${city||''}" class="ym-hide-content ym-disable-submit ${expanded?'expanded':''}">${city==='sochi'&&['coast','mountain'].includes(f.get('area'))?'<input type="hidden" name="area" value="'+f.get('area')+'">':''}<div class="filterrow">${input(f.get('q')||'')}${btn('filters',icon('filters',19)+gtL('Фильтры',"Filters"),'btn more-filters')}
  ${btn('switch',icon(isMap?'list':'map',20)+(isMap?gtL('Список',"List"):gtL('На карте',"On the map")),'btn')}</div>
  <div class="fields">
@@ -130,7 +144,7 @@ function catPage(city,category,isMap){
  ${factor('tag',gtL('Особенности',"Features"),tagOptions,f.get('tag'))}
  </div></form>
  <div class="results-bar"><span role="status" id="total"></span>${btn('clear',gtL('Сбросить фильтры',"Clear filters"),'textlink')}</div>
- <div id="results"></div>`
+ <div id="results"></div>${city&&!isMap?cuisineLinks(city,listing):''}`
 }
 const noResults=()=>`<div class="empty"><h2>${gtL("Совпадений нет","No matches")}</h2><p>${gtL("Попробуйте убрать одно из условий или изменить запрос.","Try removing a filter or changing your search.")}</p>${btn('clear',gtL('Сбросить фильтры',"Clear filters"),'btn')}</div>`;
 function refresh(updateURL=false){
@@ -138,7 +152,9 @@ function refresh(updateURL=false){
  const f=filterValues(),[kind,key]=current.split('/'),map=kind==='map';
  const city=el.dataset.fixed||f.city;
  if(updateURL){
-  current=map?(city?'map/'+city:'map'):el.dataset.fixed?'city/'+city:f.cat?'category/'+f.cat:'catalog';
+  const listing=GTCuisines.pages.get(current);
+  current=map?(city?'map/'+city:'map'):listing?listing.group.path:el.dataset.fixed?'city/'+city:f.cat?'category/'+f.cat:'catalog';
+  if(listing?.n>1)$('[data-cuisine-title]').innerHTML=cuisineTitle(cityOf(city),listing.group.pages[0]);
   const query={...f};if(current.startsWith('category/'))delete query.cat;
   if(map)delete query.city;
   history.replaceState(history.state,'',linkURL(current,query));params=new URLSearchParams(location.search);
@@ -148,7 +164,7 @@ function refresh(updateURL=false){
  activeCity=city||'';
  for(const [index,a] of $$('.coast a').entries()){
   const area=['','coast','mountain'][index];
-  a.href=linkURL(current,{...f,area});
+  a.href=linkURL(GTCuisines.pages.get(current)?.group.path||current,{...f,area});
  }
  const shareControl=$('.citytools [data-action=share]');if(shareControl)shareControl.dataset.value=current;
  viewPlaces=filtered(map?WorldGuide.scope(places,f.country):places,{...f,city});
@@ -168,6 +184,14 @@ function refresh(updateURL=false){
 }
 function displayMore(){
  const results=$('#maplist')||$('#results');
+ const listing=GTCuisines.pages.get(current);
+ if(listing&&listing.group.items.length===viewPlaces.length){
+  const pages=listing.group.pages;
+  const nav=pages.length===1?'':'<nav class="row">'+pages.map(page=>page===listing?
+    '<b aria-current="page">'+page.n+'</b>':link(page.path,GTCuisines.pageLabel+' '+page.n,'textlink',Object.fromEntries(params))).join('')+'</nav>';
+  results.innerHTML=cards(listing.items,p=>'<div class="meta">'+safe(p.address)+'</div>')+nav;
+  updateBadges();return;
+ }
  results.innerHTML=cards(viewPlaces.slice(0,pageLimit))+(viewPlaces.length>pageLimit?`<div class="center">${btn('more',gtL('Показать ещё · ',"Show more · ")+(viewPlaces.length-pageLimit),'btn')}</div>`:'');
  updateBadges()
 }

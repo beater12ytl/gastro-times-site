@@ -28,6 +28,7 @@ const WorldGuide=(()=>{
  const listRegions=Array.from(regions.values());
  const scope=(source,code)=>regions.has(code)?source.filter(p=>regions.get(code).keys.has(p.city)):source;
  const filterKeys=['q','cat','tag','cuisine','mood','budget','area'];
+ const worldFacets=new Map();
  const validFilters=()=>Object.fromEntries(filterKeys.filter(k=>params.get(k)).map(k=>[k,params.get(k)]));
  let controller,cancelLocation,view;
  function destroy(){
@@ -43,7 +44,14 @@ const WorldGuide=(()=>{
    const f=params,c=cityOf(city),r=!c&&regions.get(f.get('country'));
    const list=c?places.filter(p=>p.city===city):scope(places,r?.code);
    const name=c?.name||r?.name||words[6];
-   const before=f.toString(),cuisine=facetOptions(list,'cuisine',f),tags=facetOptions(list,'tag',f);
+   // The unfiltered worldwide options are constant for this catalogue and
+   // language. A selected value still needs facetOptions to resolve old URLs.
+   const options=field=>{
+     if(list!==places||f.get(field))return facetOptions(list,field,f);
+     if(!worldFacets.has(field))worldFacets.set(field,facetOptions(list,field,f));
+     return worldFacets.get(field);
+   };
+   const before=f.toString(),cuisine=options('cuisine'),tags=options('tag');
    if(f.toString()!==before)history.replaceState(history.state,'',linkURL(current,Object.fromEntries(f)));
    const value=k=>f.get(k)||'';
    const search=gtL('Город или страна','City or country');

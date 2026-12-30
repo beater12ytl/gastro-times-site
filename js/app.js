@@ -29,13 +29,19 @@ function render(scroll=0){
  if(destroyMap){destroyMap();destroyMap=null}
  pageLimit=Math.max(12,history.state?.limit||12);params=new URLSearchParams(location.search);current=startPath();
  if(isPaperPost(current))current=current.toLowerCase();
+ // Keep old filtered links working without duplicates in the public URL.
+ if(current.startsWith('city/')&&params.has('cuisine')&&
+   (GTCuisines.pages.has(current)||GTCuisines.choice(current.slice(5),params.get('cuisine')))){
+  history.replaceState(history.state,'',linkURL(current,Object.fromEntries(params))+location.hash);
+  current=startPath();params=new URLSearchParams(location.search);
+ }
  Geo.prepare();
  let [kind,id]=current.split('/'),content,route=routes.find(r=>r.id===id),s=G.selections.find(c=>c.id===id),place=find(id);
  activeCity=kind==='near'?Geo.city():cityOf(id)?.key||place?.city||route?.city||cityOf(params.get('city'))?.key||'';
  header();
  if(!kind)content=home();
  else if(kind==='place'&&place)content=detail(place);
- else if(kind==='city'&&cityOf(id))content=catPage(id);
+ else if(kind==='city'&&cityOf(id)&&isPublicPath(current))content=catPage(id);
  else if(kind==='catalog')content=catPage('');
  else if(kind==='category'&&+id>0&&categories[id])content=catPage('',+id);
  else if(kind==='routes'&&!id)content=GuideChoice.directory(kind);
@@ -168,8 +174,10 @@ document.addEventListener('change',e=>{
   return;
  }
  if(e.target.matches('#filters select')){
-  if(!$('#gt-atlas')&&(e.target.name==='city'||!$('#filters').dataset.fixed&&e.target.name==='cat')){
-    const f=filterValues(),path=f.cat?'category/'+f.cat:'catalog';delete f.cat;
+  const fixed=$('#filters').dataset.fixed;
+  if(!$('#gt-atlas')&&(e.target.name==='city'||!fixed&&e.target.name==='cat'||fixed&&e.target.name==='cuisine')){
+    const f=filterValues(),path=fixed?'city/'+fixed:f.cat?'category/'+f.cat:'catalog';
+    if(!fixed)delete f.cat;
     if(e.target.name==='city'){
       f.cuisine='';f.tag='';
       if(!f.budget?.startsWith('tier')&&cityOf(f.city)?.currency!=='RUB')f.budget='';

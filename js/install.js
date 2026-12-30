@@ -9,16 +9,15 @@ const Install=(()=>{
  function homeBadge(){
   if(window.GTPhone||installed())return '';
   const copy={
-    ru:['Установить гид','Гид для Android','На экран «Домой»'],
-    en:['Install the guide','Android app','Add to Home Screen'],
-    es:['Instalar la guía','App para Android','Añadir al inicio'],
-    de:['Guide installieren','Android-App','Zum Homescreen'],
-    fr:['Installer le guide','Appli Android','Sur l’écran d’accueil']
+    ru:['Скачать приложение','На экран «Домой»'],
+    en:['Download the app','Add to Home Screen'],
+    es:['Descargar la aplicación','Añadir a inicio'],
+    de:['App herunterladen','Zum Home-Bildschirm'],
+    fr:['Télécharger l’application','Sur l’écran d’accueil']
   }[GTLang];
-  const label=copy[ios?2:android?1:0];
-  const platforms=ios||android?'':'<small>Android · iOS</small>';
+  const label=copy[ios?1:0];
   const phone='<svg class="icon" aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="1.8" width="14" height="20.4" rx="2.6"/><path d="M12 6v8m-3-3 3 3 3-3m-4 7.5h2"/></svg>';
-  return link('install',phone+'<span>'+label+'</span>'+platforms,'gt-install-badge');
+  return '<div class="gt-app-strip">'+link('install',phone+'<span>'+label+'</span>'+icon('next',16),'gt-install-badge')+'</div>';
  }
  function linkItem(){
   if(installed()&&!android)return '';

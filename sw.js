@@ -6,7 +6,7 @@ const local=path=>new URL(path,appRoot).href;
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(shell);
   const start=new Set(['assets/brand/gt.webp','assets/brand/gastro-times.webp',
-    'assets/grain.svg','assets/cafe.webp','assets/brand/app-192.png','site.webmanifest']);
+    'assets/grain.svg','assets/cafe.webp','assets/brand/app-192.png','favicon.ico','favicon.png','site.webmanifest']);
   await Promise.all(['','ru/','en/','es/','de/','fr/'].map(async path=>{
     const index=await fetch(local(path),{cache:'reload'});
     if(!index.ok)throw Error('Missing guide '+path);
