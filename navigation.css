@@ -102,3 +102,12 @@ dialog.gt-choice-popup h2{flex:none;font-size:clamp(1.66rem,4vw,2.15rem);margin:
 @media(max-height:460px){dialog.gt-choice-popup{margin-top:1dvh;max-height:98dvh;padding-top:12px;overflow:auto}dialog.gt-choice-popup h2{font-size:1.4rem;margin-bottom:8px}.gt-choice-list{min-height:88px}}
 
 main[tabindex="-1"]:focus{outline:none}
+.phone .gt-phone-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;border-block:1px solid var(--line);margin:5px 0}
+.phone .gt-phone-sections a:not(.brand){display:flex;align-items:center;gap:8px;min-height:45px;padding:8px 0;line-height:1.28;font-size:.95rem;overflow-wrap:anywhere;border-top:none;hyphens:auto}
+.phone .gt-phone-sections a:nth-child(n+3){border-top:1px solid var(--line)}
+.gt-phone-sections .icon{color:var(--red);flex:none}
+.phone .gt-install-link+.phone-cities{margin-top:5px}
+@media(max-width:390px){
+ .phone .gt-phone-sections a:not(.brand){font-size:.875rem;gap:5px}
+ .phone .gt-phone-sections{column-gap:8px}
+}

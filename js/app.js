@@ -89,7 +89,19 @@ function handleAction(b){
   case 'city-sort':sortCities(v);break;
   case 'cities': {let list=b.nextElementSibling;list.hidden=!list.hidden;b.setAttribute('aria-expanded',!list.hidden);break}
   case 'close':dialog.close();break;
-  case 'menu':popup(`<nav class="phone">${brand()}<div class="gt-phone-tools">${nearButton()}${btn('account',Account.logged()?gtL('Мой профиль',"My profile"):gtL('Войти',"Sign in"),'textlink')}</div>${GTPrefs.button('phone')}${Install.link()}<div class=phone-cities>${cityLinks()}</div>${link('catalog',gtL('Все места',"All places"))}${link('collections',gtL('Подборки',"Collections"))}${link('routes',gtL('Маршруты',"Routes"))}${link('map',gtL('Карта',"Map"))}${link('passport',gtL('Гастрономический паспорт',"Food passport"))}${link('about',gtL('О гиде',"About the guide"))}${telegram()}</nav>`);break;
+  case 'menu':{
+    const shortcut=(path,pic,title)=>link(path,icon(pic,19)+'<span>'+title+'</span>');
+    popup('<nav class="phone">'+brand()+
+      '<div class="gt-phone-tools">'+nearButton()+btn('account',Account.logged()?gtL('Мой профиль',"My profile"):gtL('Войти',"Sign in"),'textlink')+'</div>'+
+      '<div class="gt-phone-sections">'+
+       shortcut('map','map',gtL('Карта',"Map"))+shortcut('routes','route',gtL('Маршруты',"Routes"))+
+       shortcut('catalog','guideList',gtL('Места',"Places"))+shortcut('collections','star',gtL('Подборки',"Collections"))+
+      '</div>'+link('paper',icon('paper',20)+gtL('Газета',"Journal"),'gt-install-link')+
+      '<div class="phone-cities">'+cityLinks()+'</div>'+
+      GTPrefs.button('phone')+Install.link()+link('passport',gtL('Гастрономический паспорт',"Food passport"))+
+      link('about',gtL('О гиде',"About the guide"))+telegram()+'</nav>');
+    break;
+  }
   case 'prefs':GTPrefs.open();break;
   case 'search':search();break;
   case 'filters':$('#filters').classList.toggle('expanded');b.setAttribute('aria-expanded',$('#filters').classList.contains('expanded'));break;
@@ -125,7 +137,6 @@ document.addEventListener('click',e=>{
   go(a.href)
  }
  else if(b)handleAction(b)
- if(b?.dataset.action==='menu')$('.phone .gt-phone-tools')?.insertAdjacentHTML('afterend',link('paper',icon('paper',20)+gtL('Газета',"Journal"),'gt-install-link'));
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideMenu()});
 document.addEventListener('submit',e=>{
