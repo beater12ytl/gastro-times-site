@@ -47,10 +47,14 @@ jobs:
         env:
           GT_JOURNAL_LOCALIZED: ${{ secrets.GT_JOURNAL_LOCALIZED }}
         run: node tools/site.cjs public
-      # The original workflow registers the shared catalog with Supabase.
-      # This independent site only needs public data and the public verification key.
-      - name: Verify and mirror both signed Android releases
-        run: node tools/mirror-android.cjs public
+      - name: Prepare the multilingual Android catalogue from the same public edition
+        env:
+          GT_JOURNAL_LOCALIZED: ${{ secrets.GT_JOURNAL_LOCALIZED }}
+        run: node tools/android.cjs "$RUNNER_TEMP/phone" public --prepare
+      - name: Sign the site catalogue and the digest of the advertised APK
+        env:
+          GASTRO_CONTENT_KEY: ${{ secrets.GASTRO_CONTENT_KEY }}
+        run: node tools/android.cjs "$RUNNER_TEMP/phone" public --sign
       - name: Check revision and prepare indexing snapshot
         run: |
           node tools/paper.cjs seal

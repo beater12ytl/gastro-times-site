@@ -35,15 +35,27 @@ const normalize=t=>t.toLowerCase().replace(/ё/g,'е').normalize('NFD').replace(
 const noun=n=>GTEN?(n===1?gtL("место","place"):gtL("места","places")):n%100>=11&&n%100<=14?gtL('мест',"places"):n%10===1?gtL('место',"place"):[2,3,4].includes(n%10)?gtL('места',"places"):gtL('мест',"places");
 const count=n=>`${n.toLocaleString(GTLocale)} ${noun(n)}`;
 const niceDate=s=>GTEN?new Date(s+'T12:00:00').toLocaleDateString(GTLocale,{day:'numeric',month:'short',year:'numeric'}):s.split('-').reverse().join('.');
+function nativeGuest(key,serialized){
+ if(!window.GTPhone||location.hostname!=='appassets.androidplatform.net')return '';
+ try{return window.prompt('gt.guest',serialized===undefined?key:key+':'+serialized)||''}catch{return ''}
+}
+function guestMarks(key){
+ const backup=nativeGuest(key);
+ if(backup)return JSON.parse(backup);
+ const value=localStorage.getItem('pv.v1.'+key);
+ const list=JSON.parse(value||'[]');
+ if(value&&Array.isArray(list))nativeGuest(key,value);
+ return Array.isArray(list)?list:[];
+}
 const storage={
- get(key){try{return new Set(JSON.parse(localStorage.getItem('pv.v1.'+key)||'[]').filter(find))}catch{return new Set()}},
- put(key,set){try{
-   const k='pv.v1.'+key;
-   // Keep visits to retired addresses without counting them in the current guide.
+ get(key){try{return new Set(guestMarks(key).filter(find))}catch{return new Set() }},
+ put(key,set){
    let retired=[];
-   try{retired=JSON.parse(localStorage.getItem(k)||'[]').filter(id=>typeof id==='string'&&!find(id))}catch{}
-   localStorage.setItem(k,JSON.stringify([...new Set([...set,...retired])]));return true
- }catch{return false}}
+   try{retired=guestMarks(key).filter(id=>typeof id==='string'&&!find(id))}catch{}
+   const value=JSON.stringify([...new Set([...set,...retired])]);
+   const stored=nativeGuest(key,value)==='ok';
+   try{localStorage.setItem('pv.v1.'+key,value);return true}catch{return stored}
+ }
 };
 let saved=storage.get('saved'), been=storage.get('been'), current='',params,activeCity='',destroyMap,toastTimer,viewPlaces=[],pageLimit=12;
 let qs=new URLSearchParams(location.search);

@@ -6,9 +6,17 @@ window.MEDIA={};
 window.setTimeout(function(){
   var mainView=document.querySelector('main');
   if(mainView&&!mainView.firstElementChild){
-    mainView.innerHTML=document.documentElement.lang==='en'
-      ?'<h1>Couldn’t open the guide</h1><p>Check for updates to Android System WebView and Chrome on your phone.</p><p><a class="btn primary" href="https://gastrotimes.ru/">Open website</a></p>'
-      :'<h1>Гид пока не открылся</h1><p>Проверьте обновления Android System WebView и Chrome на телефоне.</p><p><a class="btn primary" href="https://gastrotimes.ru/">Открыть сайт</a></p>';
+    // This recovery view must work even when the regular UI dictionary failed to load.
+    var code=document.documentElement.lang;
+    if(!/^(ru|en|es|de|fr)$/.test(code))code='en';
+    var copy={
+      ru:['Гид пока не открылся','Проверьте обновления Android System WebView и Chrome на телефоне.','Открыть сайт'],
+      en:['Couldn’t open the guide','Check for updates to Android System WebView and Chrome on your phone.','Open website'],
+      es:['No se ha podido abrir la guía','Comprueba si hay actualizaciones de Android System WebView y Chrome en tu teléfono.','Abrir el sitio web'],
+      de:['Der Guide konnte nicht geöffnet werden','Prüfe, ob es auf deinem Smartphone Updates für Android System WebView und Chrome gibt.','Website öffnen'],
+      fr:['Impossible d’ouvrir le guide','Vérifiez si des mises à jour d’Android System WebView et de Chrome sont disponibles sur votre téléphone.','Ouvrir le site']
+    }[code];
+    mainView.innerHTML='<h1>'+copy[0]+'</h1><p>'+copy[1]+'</p><p><a class="btn primary" href="https://gastrotimes.site/'+code+'/">'+copy[2]+'</a></p>';
   }
 },12500);
 const GTPhone=window.GTPhone=(()=>{
@@ -16,13 +24,19 @@ const GTPhone=window.GTPhone=(()=>{
   const release='__GT_APK_VERSION__';
   const device=/\bGastroTimes\/(\d+\.\d+(?:\.\d+)?)(?=\s|$)/.exec(navigator.userAgent)?.[1];
   const installed=device&&device.split('.').length===2?device+'.0':device;
-  const download='https://gastrotimes.ru/downloads/Gastro-Times-'+release+'.apk';
+  const download='https://gastrotimes.site/downloads/Gastro-Times-'+release+'.apk';
   function newer(a,b){
     const left=a.split('.').map(Number),right=b.split('.').map(Number);
     for(let i=0;i<3;i++)if(left[i]!==right[i])return left[i]>right[i];
     return false;
   }
   const available=!!installed&&newer(release,installed);
+  const lang=window.GTPrefs?.lang||'ru';
+  // Changing the app language reloads this local document. Sync before native
+  // controls appear. Earlier APKs accept only ru/en for the update dialog.
+  const multilingual=!installed||!newer('1.4.0',installed);
+  const nativeLang=multilingual||lang==='ru'?lang:'en';
+  if(multilingual)request('language',lang);
   let native;
   function updater(){
     if(native===undefined)native=request('updater')==='native';
@@ -82,18 +96,19 @@ const GTPhone=window.GTPhone=(()=>{
     const updated=/^Обновлено (\d{2})\.(\d{2})\.(\d{4}) · доступно без интернета$/.exec(state);
     if(updated){
       const date=new Date(+updated[3],+updated[2]-1,+updated[1]);
-      return 'Updated '+date.toLocaleDateString(window.GTLocale,{day:'numeric',month:'long',year:'numeric'})+' · available offline';
+      return gtL('Обновлено $1 · доступно без интернета','Updated $1 · available offline')
+        .replace('$1',date.toLocaleDateString(window.GTLocale,{day:'numeric',month:'long',year:'numeric'}));
     }
     return ({
-      'Встроенный каталог':'Built-in guide',
-      'Встроенный каталог · доступен без интернета':'Built-in guide · available offline',
-      'Обновление готово. Применится при следующем запуске.':'Update ready. Reopen the app to use the new version.',
-      'Установлена последняя версия каталога':'Your guide is up to date.',
-      'Не удалось обновить гид. Сохранённая версия доступна.':'Couldn’t update the guide. You can still use the saved version.',
-      'Обновление загружено':'Update downloaded.',
-      'Обновление готово':'Update ready.',
-      'Уже проверяем обновления…':'Already checking for updates…',
-      'Проверяем обновления…':'Checking for updates…'
+      'Встроенный каталог':gtL(state,'Built-in guide'),
+      'Встроенный каталог · доступен без интернета':gtL(state,'Built-in guide · available offline'),
+      'Обновление готово. Применится при следующем запуске.':gtL(state,'Update ready. Reopen the app to use the new version.'),
+      'Установлена последняя версия каталога':gtL(state,'Your guide is up to date.'),
+      'Не удалось обновить гид. Сохранённая версия доступна.':gtL(state,'Couldn’t update the guide. You can still use the saved version.'),
+      'Обновление загружено':gtL(state,'Update downloaded.'),
+      'Обновление готово':gtL(state,'Update ready.'),
+      'Уже проверяем обновления…':gtL(state,'Already checking for updates…'),
+      'Проверяем обновления…':gtL(state,'Checking for updates…')
     })[state]||state;
   }
   function about(){
@@ -119,10 +134,10 @@ const GTPhone=window.GTPhone=(()=>{
      <button type="button" class="btn" id="gt-refresh">${gtL('Проверить обновления каталога','Check for catalogue updates')}</button>
      ${stats?`<p>${gtL('Яндекс Метрика учитывает открытия экранов приложения без записи действий в Вебвизоре. Вы можете отключить статистику на этом устройстве.','Yandex Metrica counts screen views in the app. Session Replay is off. You can turn off analytics on this device.')}</p>
         <label><input id="gt-analytics" type="checkbox" ${stats==='on'?'checked':''}> ${gtL('Отправлять статистику приложения','Share app analytics')}</label>`:''}
-     <p><a class="textlink" href="https://gastrotimes.ru/install/">${gtL('Страница установки','Installation page')} ↗</a></p></section>`;
+     <p><a class="textlink" href="https://gastrotimes.site/${lang}/install/">${gtL('Страница установки','Installation page')} ↗</a></p></section>`;
   }
   document.addEventListener('click',e=>{
-    if(e.target.closest('#gt-share-app'))request('shareApp',window.GTEN?'en':'ru');
+    if(e.target.closest('#gt-share-app'))request('shareApp',nativeLang);
     if(e.target.id==='gt-refresh')request('check');
     if(available&&e.target.closest('[data-apk-update]')){
       if(dialog.open)dialog.close();
@@ -134,7 +149,7 @@ const GTPhone=window.GTPhone=(()=>{
         const theme=window.GTPrefs?.theme==='dark'?'dark':'light';
         // Paint the guide after closing the notice, before Android opens its progress window.
         requestAnimationFrame(()=>requestAnimationFrame(()=>{
-          if(!document.hidden&&request('apk',[release,window.GTEN?'en':'ru',theme].join('|'))!=='ok')
+          if(!document.hidden&&request('apk',[release,nativeLang,theme].join('|'))!=='ok')
             toast(gtL('Повторите попытку в разделе «О гиде»','Try again in About the guide'));
         }));
       }

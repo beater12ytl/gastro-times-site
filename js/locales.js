@@ -1,11 +1,11 @@
-/* Distribute only the selected locale. Restaurant names, street addresses
-   and IDs always come from the same authoritative, Latin-script index. */
+/* The site provides one locale. Android ships every locale for offline use.
+   The same Latin-script index provides restaurant names, addresses and IDs. */
 (function(root,factory){
   'use strict';
   const node=typeof module==='object'&&module.exports;
   function localize(lang,en){
     if(!['es','fr','de'].includes(lang))throw Error('Unsupported catalogue locale '+lang);
-    const data=node ? require('./data/dict-'+lang+'.js') : root.GTDictionary;
+    const data=node ? require('./data/dict-'+lang+'.js') : root.GTDictionaries?.[lang]||root.GTDictionary;
     if(data?.lang!==lang)throw Error('Missing catalogue for '+lang);
     return factory(data,en||root.GTEnglish);
   }

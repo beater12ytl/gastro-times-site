@@ -2,6 +2,12 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const crypto=require('node:crypto'),zlib=require('node:zlib');
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+const extra=['es','de','fr'],MiB=1024*1024;
+// Keep this normalization in sync with GuideSearch.java. Display names and
+// addresses below stay in their original scripts, even when the query folds accents.
+const fold={'ß':'ss','œ':'oe','æ':'ae','ł':'l','ø':'o','đ':'d','ı':'i','ё':'е'};
+const norm=s=>s.toLowerCase().replace(/[ßœæłøđıё]/gu,c=>fold[c]).normalize('NFD')
+  .replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 function prepare(site,out){
 const root=path.join(out,'assets','site');
 const read=f=>fs.readFileSync(path.join(site,f),'utf8').replace(/\r\n/g,'\n');
@@ -15,24 +21,41 @@ const patch=(f,edits)=>{
 };
 const places=json('js/data/places.js'),guide=json('js/config.js');
 const city=new Map(guide.cities.map(c=>[c.key,c.name]));
-const norm=s=>s.toLowerCase().replace(/ё/g,'е').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-zа-я0-9]+/g,' ').trim();
 const en=json('js/data/english.js');
+const dicts=[en,...extra.map(code=>require(path.join(path.resolve(site),'js/locales.js'))(code,en))];
 const index=places.map(p=>{
- const where=city.get(p.city)+' · '+p.address;
  assert(/^[a-z0-9_-]+$/.test(p.id)&&city.has(p.city)&&fs.existsSync(path.join(site,'assets/venues',p.id+'.webp')),p.id);
- const data=[p.name,where,p.dish,p.cuisine,guide.categories[p.cat],p.note,en.cities[p.city].name,en.places[p.id].name,en.places[p.id].cuisine,en.places[p.id].dish,...(p.features||[])].join(' ');
- return [p.id,p.name,where,norm(p.name),norm(data)].map(x=>x.replace(/[\n\r\t]/g,' ')).join('\t');
+ const latin=en.places[p.id];
+ const names=[p.name,latin.name],addresses=[p.address,latin.address];
+ const cities=[city.get(p.city),...dicts.map(d=>d.cities[p.city].name)];
+ const terms=[...names,...addresses,...cities];
+ for(const d of [guide,...dicts]){
+   const entry=d===guide?p:d.places[p.id];
+   terms.push(entry.dish,entry.cuisine,d.categories[p.cat],entry.note,...entry.features);
+ }
+ // 12 columns: id, two names, two streets, five cities (ru/en/es/de/fr),
+ // normalized names for ranking, and one shared set of search tokens.
+ const tokens=[...new Set(norm(terms.join(' ')).split(' '))].join(' ');
+ const row=[p.id,...names,...addresses,...cities,norm(names.join(' ')),tokens];
+ assert(row.length===12&&row.every(s=>typeof s==='string'&&s.trim()),'Incomplete native search entry '+p.id);
+ return row.map(x=>x.replace(/[\n\r\t]/g,' ')).join('\t');
 });
 write(path.join(out,'assets/search.tsv'),index.join('\n'));
 for(const name of fs.readdirSync(site).filter(f=>f.endsWith('.css')))save(name,read(name));
 fs.cpSync(path.join(site,'js'),path.join(root,'js'),{recursive:true,filter:f=>path.basename(f)!=='seo.js'});
 if(process.env.GT_PAPER_FILE)save('js/paper-en.js',require('./seo.cjs').publishedPaper().client);
+for(const lang of extra){
+ patch('js/data/dict-'+lang+'.js',[
+   ['window.GTDictionary=d;', '(window.GTDictionaries=window.GTDictionaries||{})[d.lang]=d;']
+ ]);
+}
 for(const f of fs.readdirSync(path.join(site,'assets'))){
   if(f==='photos')continue;
   fs.cpSync(path.join(site,'assets',f),path.join(root,'assets',f),{recursive:true});
 }
 patch('index.html',[
  ['<script src="js/seo.js?v=4a"></script>',''],
+ ['<script src="js/locales.js',extra.map(code=>'<script src="js/data/dict-'+code+'.js"></script>\n').join('')+'<script src="js/locales.js'],
  ['<link rel="manifest" href="site.webmanifest">',''],
  ['<script>window.PORTABLE=true;window.GALLERY_VARIANT="inline";window.MEDIA={}</script>','<script src="js/mobile.js"></script><script src="js/albums.js"></script>']
 ]);
@@ -48,6 +71,7 @@ patch('js/core.js',[
  ['your browser','your phone'], ['This browser','The app'],
  ["heading(G.title,gtL('О гиде',\"About the guide\"))","heading(G.title,gtL('О гиде',\"About the guide\"))+GTPhone.about()"],
  ['где вас определил браузер','где вас определил телефон'],
+ ['браузер может загрузить','телефон может загрузить'],
  ['в этом браузере','в приложении']
 ]);
 patch('js/account.js',[
@@ -83,12 +107,12 @@ save('js/albums.js','window.GTAlbums='+JSON.stringify(albums)+';\n');
 const photos=json('js/data/photos.js');
 for(const img of Object.values(photos).flat()){
  assert(/^assets\/photos\/[^/]+\.webp$/.test(img.file),img.file);
- img.file='https://gastrotimes.ru/'+img.file;
+ img.file='https://gastrotimes.site/'+img.file;
 }
 save('js/data/photos.js','window.PHOTOS='+JSON.stringify(photos)+';\n');
 patch('js/cloud-profile.js', [['sessionStorage.', 'GTPhone.session.']]);
 patch('js/app.js', [
- ["case 'search':search();","case 'search':if(GTEN)search();else GTPhone.request('search');"],
+ ["case 'search':search();","case 'search':GTPhone.request('search',GTLang);"],
  ["case 'share':share(v);","case 'share':{const q=v===current?Object.fromEntries(params):{};delete q.page;GTPhone.request('share',linkURL(v,q,true));}"],
  ["Account.boot().then(()=>render());","Account.boot().then(()=>{render();GTPhone.request('ready',current);GTPhone.offerUpdate()});"]
 ]);
@@ -119,58 +143,52 @@ const id=digest(payload);
 write(path.join(dir,'baseline.json'),JSON.stringify({id,images}));
 return {payload,id};
 }
-// The old APK waits for every image. Only that client needs compact local sprite sheets.
+// The .site release has its own v3 feed. Older channels still live on .ru.
 async function bundles(site,out,web){
  const {payload}=prepare(site,out);
- const legacy=JSON.parse(payload);
- const {compact,changedImages}=require('./compact.cjs');
- compact(legacy.files);
- const current={...legacy,files:{...legacy.files},images:changedImages(legacy.images)};
- await require('./phone-art.cjs')(current.files,current.images,path.join(out,'assets'),web);
- assert(Object.keys(current.images).length<=10000,'Too many images for Android v2');
+ const current=JSON.parse(payload),baseline=current.images;
+ // v3 clients know every cover by its original path. This also keeps
+ // the APK thumbnail available as an immediate offline fallback.
+ require('./compact.cjs').compact(current.files);
+ assert(Object.keys(current.images).length<=20000,'Too many images for Android v3');
+ assert(Object.keys(current.files).length<=256,'Too many files for Android v3');
+ new (require('node:vm').Script)(current.files['site/js/mobile.js']);
  const packed=Buffer.from(JSON.stringify(current));
- fs.writeFileSync(path.join(out,'v2.json'),packed);
- fs.writeFileSync(path.join(out,'assets','baseline.json'),JSON.stringify({id:digest(packed),images:legacy.images}));
- await require('./legacy-art.cjs')(legacy.files,legacy.images,path.join(out,'assets'),web);
- new (require('node:vm').Script)(legacy.files['site/js/mobile.js']);
- fs.writeFileSync(path.join(out,'v1.json'),JSON.stringify(legacy));
+ const compressed=compress(packed);
+ fs.writeFileSync(path.join(out,'v3.json'),packed);
+ fs.writeFileSync(path.join(out,'assets','baseline.json'),JSON.stringify({id:digest(packed),images:baseline}));
+ console.log('Android v3 prepared',packed.length,'bytes, gzip',compressed.length,'bytes');
 }
-function signPack(payload,web,channel){
- const id=digest(payload);
+function compress(payload){
+ assert(payload.length<=48*MiB,'Android v3 payload exceeds 48 MiB');
  const compressed=zlib.gzipSync(payload,{level:9});
- const target=path.join(web,'android',channel);
+ assert(compressed.length<=16*MiB,'Android v3 download exceeds 16 MiB');
+ return compressed;
+}
+function sign(out,web){
+ const payload=fs.readFileSync(path.join(out,'v3.json'));
+ const id=digest(payload);
+ assert.equal(id,JSON.parse(fs.readFileSync(path.join(out,'assets/baseline.json'))).id);
+ const compressed=compress(payload);
+ const target=path.join(web,'android','v3');
  const manifest={schema:1,issued:Date.now(),id,sha256:digest(compressed),length:compressed.length};
- if(channel==='v2'){
-   // Sign the exact APK advertised in this content release. No circular digest in the APK itself.
-   const mobile=JSON.parse(payload).files['site/js/mobile.js'];
-   const version=mobile.match(/const release='(\d+\.\d+\.\d+)'/)[1];
-   const apk=fs.readFileSync(path.join(web,'downloads','Gastro-Times-'+version+'.apk'));
-   assert(apk.length>500000&&apk.length<=128*1024*1024);
-   manifest.apk={version,sha256:digest(apk),length:apk.length};
- }
- assert(compressed.length<=8*1024*1024&&payload.length<=24*1024*1024);
+ // Sign the exact APK advertised in this content release. No circular digest in the APK itself.
+ const mobile=JSON.parse(payload).files['site/js/mobile.js'];
+ const version=mobile.match(/const release='(\d+\.\d+\.\d+)'/)[1];
+ const apk=fs.readFileSync(path.join(web,'downloads','Gastro-Times-'+version+'.apk'));
+ assert(apk.length>500000&&apk.length<=128*MiB);
+ manifest.apk={version,sha256:digest(apk),length:apk.length};
  const body=Buffer.from(JSON.stringify(manifest));
  const secret=process.env.GASTRO_CONTENT_KEY;
  assert(secret,'Android content signing key required');
  const key=crypto.createPrivateKey({key:Buffer.from(secret,'base64'),format:'der',type:'pkcs8'});
  const signature=crypto.sign('sha256',body,key);
- const pub=crypto.createPublicKey({key:fs.readFileSync(path.join(__dirname,'content_key.der')),format:'der',type:'spki'});
+ const pub=crypto.createPublicKey({key:fs.readFileSync(path.join(__dirname,'content_site.der')),format:'der',type:'spki'});
  assert(crypto.verify('sha256',body,pub,signature),'Android content signer mismatch');
  fs.mkdirSync(target,{recursive:true});
  fs.writeFileSync(path.join(target,id+'.bin'),compressed);
  fs.writeFileSync(path.join(target,'latest.json'),JSON.stringify({body:body.toString('base64'),signature:signature.toString('base64')}));
- console.log('Android content',channel,id,compressed.length,'bytes');
-}
-function sign(out,web){
- const v2=fs.readFileSync(path.join(out,'v2.json')), v1=fs.readFileSync(path.join(out,'v1.json'));
- const full=JSON.parse(v2), compact=JSON.parse(v1);
- assert.equal(digest(v2),JSON.parse(fs.readFileSync(path.join(out,'assets/baseline.json'))).id);
- assert.equal(compact.places,full.places);
- for(const [name,value] of Object.entries(full.files)){
-   if(name!=='site/js/mobile.js')assert.equal(compact.files[name],value,name);
- }
- signPack(v2,web,'v2');
- signPack(v1,web,'v1');
+ console.log('Android content v3',id,compressed.length,'bytes');
 }
 async function release(site,out,web){await bundles(site,out,web);sign(out,web)}
 module.exports={prepare,release,bundles,sign};

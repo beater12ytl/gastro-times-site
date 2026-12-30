@@ -3,34 +3,45 @@
   'use strict';
   const root = document.documentElement;
   const keys = {theme: 'gt.theme', lang: 'gt.lang'};
-  function read(name) {
-    const key = keys[name];
-    try { return history.state?.[key] || localStorage.getItem(key); }
-    catch { return null; }
+  const android=location.hostname==='appassets.androidplatform.net';
+  function nativePref(name,value){
+    if(!android)return '';
+    try{return window.prompt('gt.preference',value===undefined?name:name+':'+value)||''}
+    catch{return ''}
   }
-  function save(name, value) {
-    const key = keys[name];
-    try { localStorage.setItem(key, value); }
+  function read(name) {
+    const key=keys[name],persisted=nativePref(name);
+    if(persisted)return persisted;
+    try{
+      const value=history.state?.[key]||localStorage.getItem(key);
+      if(value)nativePref(name,value);
+      return value;
+    }catch{return null}
+  }
+  function save(name,value) {
+    const key=keys[name],nativeSaved=nativePref(name,value)===value;
+    try { localStorage.setItem(key,value); }
     catch {
-      // Private browsing can block storage. Keep this page usable across reloads.
-      try { history.replaceState({...history.state, [key]: value}, ''); }
-      catch { return false; }
+      try {history.replaceState({...history.state,[key]:value},'')}
+      catch{return nativeSaved}
     }
     return true;
   }
   let theme = read('theme') === 'dark' ? 'dark' : 'light';
   // A shared deep link selects its own locale. Keep the saved choice on first
   // launch from the app icon and when opening the service worker's fallback.
-  const web=/^https?:$/.test(location.protocol)&&location.hostname!=='appassets.androidplatform.net'&&!!document.querySelector('base');
+  // prefs runs in <head>, before the native bridge or the catalogue scripts.
+  const web=/^https?:$/.test(location.protocol)&&!android&&!!document.querySelector('base');
   const names={ru:'Русский',en:'English',es:'Español',de:'Deutsch',fr:'Français'};
   const valid=code=>Object.prototype.hasOwnProperty.call(names,code);
-  const supported=web?Object.keys(names):['ru','en'];
+  const supported=web||android?Object.keys(names):['ru','en'];
   const prefix=/^\/(ru|en|es|de|fr)(?=\/|$)/;
   const home=/^\/(?:index\.html)?$/.test(location.pathname);
   const explicit=location.pathname.match(prefix)?.[1];
   const saved=read('lang');
   const preferred=()=>[...(navigator.languages||[]),navigator.language].map(l=>(l||'').split('-')[0].toLowerCase()).find(valid)||'en';
-  let lang=web?(explicit||(home?(valid(saved)?saved:preferred()):'ru')):(saved==='en'?'en':'ru');
+  const initial=()=>valid(saved)?saved:preferred();
+  let lang=web?(explicit||(home?initial():'ru')):android?initial():(saved==='en'?'en':'ru');
   function localizedURL(language){
     const u=new URL(location.href);
     const plain=u.pathname.replace(prefix,'')||'/';
