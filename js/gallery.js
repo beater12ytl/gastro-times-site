@@ -34,6 +34,25 @@ const Gallery=(()=>{
     return entry;
    });
  }
+ // Match the branch before opening a gallery. A coordinate pin alone
+ // opens a point on the map with no business listing or visitor gallery.
+ function destination(place){
+  const key=window.GTPhotoTargets?.[place.id]||'';
+  const map=/^[\w-]+\/\d+$/.test(key)?'https://yandex.ru/maps/org/'+key+'/':place.mapUrl||'';
+  if(/^https:\/\/yandex\.(?:ru|kz|by|com|uz|tj)\/maps\/(?:[a-z]{2}\/)?org\/(?:[\w-]+\/)?\d+\/?$/.test(map)){
+   return {name:gtL('Яндекс Карты','Yandex Maps'),url:map.replace('yandex.tj/','yandex.ru/').replace(/\/?$/,'/gallery/')};
+  }
+  if(/^[a-z-]+\/A\d+\/A\d+\/\d+\/$/.test(key)){
+   return {name:'Tabelog',url:'https://tabelog.com/en/'+key+'dtlphotolst/'};
+  }
+  const name=gtL('Google Карты','Google Maps');
+  if(/^0x[0-9a-f]{1,16}:0x[0-9a-f]{6,16}$/.test(key)){
+   return {name,url:'https://www.google.com/maps/place//data=!4m3!3m2!1s'+key+'!10e5'};
+  }
+  const venue=canonicalPlace(place);
+  const query=[venue.name,venue.address||cityOf(place.city).name].join(', ').replace(/Chinese Mainland$/,'China');
+  return {name,url:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query),search:true};
+ }
  let dispose;
  function mount(place){
   const root=$('#venue-photos'),originals=window.PHOTOS[place.id]||[];
@@ -41,15 +60,30 @@ const Gallery=(()=>{
   if(!root)return;
   const online=!originals.length,canLoad=online&&!!place.onlinePhotos&&
     (window.GTPhone?GTPhone.canShowPhotos&&!!window.GTAlbums?.[place.id]:location.protocol!=='file:');
-  if(online&&!canLoad){
-   // Older Android shells cannot render pictures from other origins.
-   if(place.onlinePhotos&&window.GTPhone&&!GTPhone.canShowPhotos){
-    root.innerHTML=`<section class="photo-page photo-outside"><div><h2>${gtL('Фотографии','Photos')}</h2>
-      <p>${gtL('Для просмотра фото обновите приложение.','Update the app to view these photos.')}</p></div>
-      <div class="photo-buttons">${GTPhone.updateLink()}</div></section>`;
-   }else root.hidden=true;
-   return;
+  const target=destination(place);
+  const hint=target.search?
+   gtL('В Google Картах выберите заведение и откройте «Фото».','Select the venue in Google Maps and open “Photos”.'):
+   gtL('Галерея','Gallery')+' · '+target.name;
+  const action=gtL('Смотреть фото','View photos');
+  const external=`<a class="btn photo-call" href="${safe(target.url)}" target="_blank" rel="noopener noreferrer"
+   aria-label="${safe(action+' · '+target.name)}">${icon('camera',21)}${action}<span aria-hidden="true">↗</span></a>`;
+  root.hidden=false;
+  function render(strip){
+   const count=photos.length||Number(place.onlinePhotos)||0;
+   const more=strip?gtL('Развернуть','Expand'):gtL('Фото в гиде','Photos in the guide')+' · '+count;
+   const local=(canLoad||photos.length)?`<button type="button" class="photo-all" data-photo="${photos.length?'open':'load'}" aria-haspopup="dialog">
+      ${icon('focus',17)}<span>${more}</span></button>`:'';
+   root.innerHTML=`<section class="photo-page" aria-label="${gtL('Фотографии заведения','Venue photos')}">
+    <div class="photo-outside">
+     <div><h2>${gtL('Фотографии','Photos')}</h2><p>${safe(hint)}</p></div>
+     <div class="photo-buttons">${external}${local}</div>
+    </div>
+    <div class="photo-load-note" role="status"></div>
+    ${strip?'<div class="photo-row"></div>':''}</section>`;
+   return $('.photo-row',root);
   }
+  let row=render(inline&&!online);
+  if(online&&!canLoad)return;
   let items=[],current=null,viewer=null,stage,preview,rail,credit,counter,alive=true,started=false;
   let scale=1,tx=0,ty=0,closeTimer,origin,previousTap=0,pinch;
   const fingers=new Map(),timers=new Set(),events=new AbortController();
@@ -64,26 +98,6 @@ const Gallery=(()=>{
    alive=false;clearTimeout(closeTimer);events.abort();clearImages();
    if(viewer){viewer.close();viewer.remove()}
   };
-  const label=gtL('Фотографии','Photos'),aria=gtL('Фотографии заведения','Venue photos');
-  if(online){
-   root.innerHTML=`<section class="photo-page photo-outside" aria-label="${aria}">
-      <div><h2>${label}</h2></div>
-      <div class="photo-buttons"><button type="button" class="btn photo-call" data-photo="load" aria-haspopup="dialog">
-       ${icon('camera',21)}${gtL('Смотреть фото','View photos')}<span>${Number(place.onlinePhotos)}</span></button></div>
-      <div class="photo-load-note" role="status"></div>
-     </section>`;
-  }else if(!inline){
-   $('.opening .row',main).prepend(root);
-   root.innerHTML=`<button class="btn photo-call" type="button" data-photo="open" aria-haspopup="dialog">${icon('camera',21)}${label}<span>${photos.length}</span></button>`;
-  }
-  let row;
-  function showStrip(){
-   root.innerHTML=`<section class="photo-page" aria-label="${aria}">
-    <div class="photo-label"><h2>${label}</h2><button type="button" data-photo="open" class="photo-all" aria-haspopup="dialog">${icon('focus',17)}<span>${gtL('Развернуть','Expand')}</span></button></div>
-    <div class="photo-row"></div></section>`;
-   row=$('.photo-row',root);
-  }
-  if(inline&&!online)showStrip();
   async function loadWeb(){
    if(photos.length){open();return}
    const button=$('[data-photo=load]',root),status=$('.photo-load-note',root);
@@ -96,7 +110,7 @@ const Gallery=(()=>{
     photos=await remote(place,request.signal);
     if(!alive)return;
     if(!photos.length)throw Error('empty');
-    status.textContent='';showStrip();$('.photo-all',root).focus({preventScroll:true});open();
+    status.textContent='';row=render(true);$('.photo-all',root).focus({preventScroll:true});open();
    }catch{
     if(alive)status.textContent=gtL('Не удалось загрузить фотографии. Проверьте соединение и попробуйте ещё раз.','Photos couldn’t load. Check your connection and try again.');
    }finally{
@@ -174,7 +188,7 @@ const Gallery=(()=>{
    if(row){row.classList.add('unavailable');row.innerHTML=msg;$('.photo-all',root).hidden=true}
    if(viewer){
     viewer.classList.add('unavailable');
-    $('.album-error',viewer).innerHTML=msg;
+    $('.album-error',viewer).innerHTML=msg+external;
    }
   }
   function refreshCount(){
