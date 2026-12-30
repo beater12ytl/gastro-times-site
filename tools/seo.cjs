@@ -5,7 +5,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const createGuideSeo=require('../js/seo.js');
-
+const locales=['ru','en','es','de','fr'];
+const nativeNames={ru:'Русский',en:'English',es:'Español',de:'Deutsch',fr:'Français'};
+const origin='https://gastrotimes.site/';
 const {englishGuide}=require('./english.cjs');
 const root=path.resolve(__dirname,'..');
 const read=f=>fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n');
@@ -36,8 +38,26 @@ function publishedPaper(){
       editions[post.id]=edition;
     }
   }
-  const client="'use strict';\nwindow.GTPaperEnglish="+safeJSON(editions)+";\n";
-  return {news,editions,client};
+  // Never publish stale translations or a future edition prior to its public release.
+  const localized={en:editions},articleLangs={};
+  for(const lang of locales.slice(2)){
+    const candidates=require('./paper-translations.cjs')(lang,news,editions);
+    localized[lang]={};
+    for(const post of news){
+      const edition=candidates[post.id];
+      if(!edition||edition.changed!==post.changed)continue;
+      const {title,changed,paragraphs,captions}=edition;
+      assert(title?.trim()&&Array.isArray(paragraphs)&&Array.isArray(captions)&&captions.length===post.media?.length,
+        'Incomplete '+lang+' translation '+post.id);
+      localized[lang][post.id]={title,changed,paragraphs,captions};
+    }
+  }
+  for(const {id} of news)articleLangs[id]=locales.filter(l=>l==='ru'||localized[l][id]);
+  const client="'use strict';\n(()=>{const editions="+safeJSON(localized)+";\n"+
+    "window.GTPaperEnglish=editions.en;\n"+
+    "window.GTPaperLanguages="+safeJSON(articleLangs)+";\n"+
+    "window.GTPaperLocalized=editions[window.GTLang||window.GTPrefs?.lang]||{};\n})();\n";
+  return {news,editions,localized,articleLangs,client};
 }
 function compile(output,transform=html=>html,paper=publishedPaper()){
   const guide=data('config'),places=data('data/places'),editorial=data('data/editorial'),photos=data('data/photos');
@@ -79,25 +99,33 @@ function compile(output,transform=html=>html,paper=publishedPaper()){
     fs.mkdirSync(path.dirname(target),{recursive:true});
     fs.writeFileSync(target,file.endsWith('.html')?transform(text,file):text,'utf8');
   }
-  const entries=[],urls=new Set(),titles=new Set(),descriptions=new Set();
-  const api={news:paper.news,entries,urls,titles,descriptions,editions:paper.editions,cloudBase,write};
-  render({guide,places,editorial,photos},false,api);
-  render(englishGuide(guide,places,editorial,photos,en),true,api);
-  const xml=['<?xml version="1.0" encoding="UTF-8"?>','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',...entries,'</urlset>',''].join('\n');
-  assert(entries.length<=50000&&Buffer.byteLength(xml)<50*1024*1024,'Split sitemap into smaller files');
-  write('sitemap.xml',xml);
+  const urls=new Set(),children=[];
+  const encodeXML=(root,lines)=>['<?xml version="1.0" encoding="UTF-8"?>','<'+root+' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',...lines,'</'+root+'>',''].join('\n');
+  for(const lang of locales){
+    const dict=lang==='ru'?null:lang==='en'?en:require('../js/locales.js')(lang,en);
+    const contents=dict?englishGuide(guide,places,editorial,photos,dict,lang):{guide,places,editorial,photos};
+    const entries=[];
+    render(contents,lang,{news:paper.news,entries,urls,titles:new Set(),descriptions:new Set(),articleLangs:paper.articleLangs,
+      editions:paper.localized[lang]||{},cloudBase,write});
+    const xml=encodeXML('urlset',entries),file='sitemap-'+lang+'.xml';
+    assert(entries.length<=50000&&Buffer.byteLength(xml)<50*1024*1024,'Split '+file+' into smaller files');
+    write(file,xml);
+    children.push('  <sitemap><loc>'+origin+file+'</loc></sitemap>');
+    console.log(lang,entries.length,'URLs');
+  }
+  write('sitemap.xml',encodeXML('sitemapindex',children));
   write('robots.txt','User-agent: *\nAllow: /\nDisallow: /downloads/\n\nSitemap: https://gastrotimes.site/sitemap.xml\n');
-  console.log('SEO HTML',urls.size,'pages (ru + en),',paper.news.length,'posts,',places.length,'venues,',editorial.routes.length,'routes,',guide.cities.length,'cities, sitemap.xml, robots.txt and 404.html');
+  console.log('SEO HTML',urls.size,'pages ('+locales.join(', ')+'),',paper.news.length,'posts,',places.length,'venues,',editorial.routes.length,'routes,',guide.cities.length,'cities, sitemap.xml, robots.txt and 404.html');
   return urls.size;
 }
-function render({guide,places,editorial,photos},english,{news,entries,urls,titles,descriptions,editions,cloudBase,write}){
-  const t=(ru,en)=>english?en:ru;
-  const seo=createGuideSeo(guide,places,editorial,photos,cloudBase,english,editions);
-  const {photoMarkup}=require('../js/paper.js').forLanguage(english);
+function render({guide,places,editorial,photos},lang,{news,entries,urls,titles,descriptions,editions,articleLangs,cloudBase,write}){
+  const t=(ru,en,es,de,fr)=>lang==='en'?en:lang==='es'?es:lang==='de'?de:lang==='fr'?fr:ru;
+  const seo=createGuideSeo(guide,places,editorial,photos,cloudBase,lang,editions,articleLangs);
+  const {photoMarkup}=require('../js/paper.js').forLanguage(lang);
   const posts=news.map(post=>{
     assert(typeof post.id==='string'&&seo.isPost('paper/'+post.id),'Invalid post identifier');
     const meta=seo.paperPost(post);
-    if(english&&!meta)return null; // No alternate URL until its translation matches this revision.
+    if(lang!=='ru'&&!meta)return null; // No alternate URL until its translation matches this revision.
     assert(meta&&meta.story,'Invalid publication date for '+post.id);
     assert(meta.story.media.length===(post.media?.length||0),'Invalid paper media for '+post.id);
     // Whitelist the public fields. Never put session-specific likes, permissions or tokens in HTML.
@@ -119,13 +147,13 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
   const ext=(url,text,cl='')=>/^https?:\/\//.test(url)?`<a rel="noopener noreferrer" href="${escape(url)}" class="${cl}">${escape(text)}</a>`:'';
   const picture=(key,alt,cl='',lazy=true)=>`<img src="assets/${escape(key)}.webp" class="${cl}" alt="${escape(alt)}"${lazy?' loading="lazy"':''} decoding="async">`;
   const brand=`<a class="brand" href="${pathFor('')}"><img src="assets/brand/gastro-times.webp" class="logotype" width="656" height="61" alt="Gastro Times"></a>`;
-  const placesLabel=t('Все места','All places'),paperLabel=t('Газета','Journal'),groupsLabel=t('Подборки','Collections');
+  const placesLabel=t('Все места','All places','Todos los locales','Alle Lokale','Toutes les adresses'),paperLabel=t('Газета','Journal','Revista','Magazin','Journal'),groupsLabel=t('Подборки','Collections','Selecciones','Sammlungen','Sélections');
   const mast=`<header><div class="wrap mast">${brand}<nav>${link('catalog',placesLabel)}${link('collections',groupsLabel)}${link('paper',paperLabel,'gt-paper-tab')}</nav></div></header>`;
-  const foot=`<footer><div class="wrap foot">${link('about',t('О гиде','About'))}${link('install',t('Приложение','Get the app'))}</div></footer>`;
-  const crumbbar=({crumbs})=>crumbs.length<2?'':`<nav class="crumbs" aria-label="${t('Разделы гида','Breadcrumbs')}">${crumbs.slice(0,-1).map(([k,label])=>link(k,label)).join(' / ')}</nav>`;
+  const foot=`<footer><div class="wrap foot">${link('about',t('О гиде','About','Sobre la guía','Über den Guide','À propos'))}${link('install',t('Приложение','Get the app','Descargar la aplicación','App herunterladen','Télécharger l’application'))}</div></footer>`;
+  const crumbbar=({crumbs})=>crumbs.length<2?'':`<nav class="crumbs" aria-label="${t('Разделы гида','Breadcrumbs','Ruta de navegación','Brotkrumennavigation','Fil d’Ariane')}">${crumbs.slice(0,-1).map(([k,label])=>link(k,label)).join(' / ')}</nav>`;
   const section=title=>`<div class="section-head"><h2>${escape(title)}</h2><i></i></div>`;
   const groups=()=>`<div class="collections">${selections.map(s=>`<a href="${pathFor('collection/'+s.id)}">${picture(s.art,'')}<div><h3>${escape(s.title)}</h3><p>${escape(s.text)}</p></div></a>`).join('')}</div>`;
-  const categoriesNav=()=>`<section class="section">${section(t('По категориям','Browse by category'))}<div class="row">${categories.slice(1).map((name,i)=>link('category/'+(i+1),name,'textlink')).join('')}</div></section>`;
+  const categoriesNav=()=>`<section class="section">${section(t('По категориям','Browse by category','Explorar por categoría','Nach Kategorie suchen','Parcourir par catégorie'))}<div class="row">${categories.slice(1).map((name,i)=>link('category/'+(i+1),name,'textlink')).join('')}</div></section>`;
   const venueLink=p=>link('place/'+p.id,p.name,'textlink');
   function rows(list){
     return '<ul class="guide-index">'+list.map(p=>`<li>${venueLink(p)} · ${escape(byCity.get(p.city).name)} · ${escape(price(p))}</li>`).join('')+'</ul>';
@@ -138,32 +166,32 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
       const dest=p.id?venueLink(p):ext(`https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`,p.name,'textlink');
       return `<li><strong>${dest}</strong>${p.address?' · '+escape(p.address):''}<p>${escape(orders[i])}</p></li>`;
     }).join('');
-    return `<article class="itinerary">${intro}<p>${distance} · ${minutes} ${t('мин пешком без остановок','minutes of walking, excluding stops')}${r.stairs?t(' · Есть ступени',' · Includes steps'):''}</p><ol>${plan}</ol>${osm}</article>`;
+    return `<article class="itinerary">${intro}<p>${distance} · ${minutes} ${t('мин пешком без остановок','minutes of walking, excluding stops','minutos a pie, sin contar las paradas','Minuten Gehzeit ohne Pausen','minutes de marche hors pauses')}${r.stairs?t(' · Есть ступени',' · Includes steps',' · Hay escaleras',' · Mit Treppen',' · Escaliers sur le parcours'):''}</p><ol>${plan}</ol>${osm}</article>`;
   };
   const walkOffers=new Map();
   for(const route of routes)for(const id of route.days.flat()){
     if(!walkOffers.has(id))walkOffers.set(id,[]);
     walkOffers.get(id).push(link('route/'+route.id,route.title,'textlink'));
   }
-  const photosOf=p=>(photos[p.id]||[]).map(photo=>`<figure><img src="${escape(photo.file)}" alt="${escape(photo.kind)} · ${escape(p.name)}" loading="lazy" decoding="async"><figcaption>${ext(photo.source,t('Источник снимка','Photo source'))}${photo.author?' · '+escape(photo.author):''}${photo.licenseUrl?' · '+ext(photo.licenseUrl,photo.license):''}</figcaption></figure>`).join('');
+  const photosOf=p=>(photos[p.id]||[]).map(photo=>`<figure><img src="${escape(photo.file)}" alt="${escape(photo.kind)} · ${escape(p.name)}" loading="lazy" decoding="async"><figcaption>${ext(photo.source,t('Источник снимка','Photo source','Fuente de la foto','Bildquelle','Source de la photo'))}${photo.author?' · '+escape(photo.author):''}${photo.licenseUrl?' · '+ext(photo.licenseUrl,photo.license):''}</figcaption></figure>`).join('');
   function venue(p){
     const c=byCity.get(p.city);
     const heading=`<div class="opening"><div class="eyebrow">${escape(p.note)}</div><h1>${escape(p.name)}</h1><div class="info">${escape(p.cuisine)} · ${escape(price(p))}</div><p>${escape(c.name)}, ${escape(p.address)}</p>${link('category/'+p.cat,categories[p.cat],'textlink')}</div>`;
-    const attrs=[[t('Зачем идти','Why go'),p.menuTip||p.dish===p.reason?'':p.reason],
-      [p.menuTip?t('Как выбрать','How to choose'):t('Что попробовать','What to try'),p.dish],
-      [t('Когда идти','When to go'),p.occasions.map(i=>occasions[i]).join(' · ')],[t('Особенности','Features'),p.features.join(' · ')]];
+    const attrs=[[t('Зачем идти','Why go','Por qué ir','Warum es sich lohnt','Pourquoi y aller'),p.menuTip||p.dish===p.reason?'':p.reason],
+      [p.menuTip?t('Как выбрать','How to choose','Cómo elegir','Tipps zur Auswahl','Comment choisir'):t('Что попробовать','What to try','Qué probar','Was sich zu probieren lohnt','À goûter'),p.dish],
+      [t('Когда идти','When to go','Cuándo ir','Wann hingehen','Quand y aller'),p.occasions.map(i=>occasions[i]).join(' · ')],[t('Особенности','Features','Características','Besonderheiten','Particularités'),p.features.join(' · ')]];
     const article=`<div class="article"><p class="lead">${escape(p.review)}</p><dl>${attrs.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${escape(v)}</dd>`).join('')}</dl>${p.uncertain?'<p class="aside">'+escape(p.uncertain)+'</p>':''}</div>`;
     const gallery=photosOf(p);
 
-    const map=ext(p.mapUrl,t('На карте','View map'),'btn');
+    const map=ext(p.mapUrl,t('На карте','View map','Ver en el mapa','Auf der Karte ansehen','Voir la carte'),'btn');
     const walks=(walkOffers.get(p.id)||[]).join(' · ');
-    const aside=`<aside>${ext(p.site,t('Страница заведения','Venue website'),'btn primary')}${map}${link('routes/'+c.key,t('Маршруты','Food walks'),'btn')}${walks}${p.sources.some(url=>url.includes('openstreetmap.org/'))?osm:''}</aside>`;
-    return `<article class="detail">${heading}<figure>${picture('venues/'+p.id,t('Карандашный рисунок · ','Pencil sketch · ')+p.name,'venue-art',false)}</figure>${article}${aside}</article>`+
-      (gallery?`<section class="section">${section(t('Фотографии','Photos'))}<div class="cards">${gallery}</div></section>`:'');
+    const aside=`<aside>${ext(p.site,t('Страница заведения','Venue website','Web del local','Website des Lokals','Site de l’établissement'),'btn primary')}${map}${link('routes/'+c.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes'),'btn')}${walks}${p.sources.some(url=>url.includes('openstreetmap.org/'))?osm:''}</aside>`;
+    return `<article class="detail">${heading}<figure>${picture('venues/'+p.id,t('Карандашный рисунок · ','Pencil sketch · ','Dibujo a lápiz · ','Bleistiftzeichnung · ','Dessin au crayon · ')+p.name,'venue-art',false)}</figure>${article}${aside}</article>`+
+      (gallery?`<section class="section">${section(t('Фотографии','Photos','Fotos','Fotos','Photos'))}<div class="cards">${gallery}</div></section>`:'');
   }
   function home(){
-    return `<section class="hero"><div class="copy"><div class="eyebrow">${t('Ресторанный гид','Restaurant guide')}</div><h1>${t('У каждого города<br><em>свой вкус</em>','Every city has<br><em>its own flavour</em>')}</h1><p>${count(places.length)} ${t('в','in')} ${seo.cityCount}. ${t('От завтрака до ужина.','From breakfast to dinner.')}</p><div class="row">${link('catalog',placesLabel,'btn primary')}${link('collections',groupsLabel,'btn')}</div></div><div class="scene">${picture('cafe',t('Летнее кафе с красным навесом','A pavement café with a red awning'),'',false)}</div></section>
-<section class="cities" id="cities">${section(t('Выберите город','Choose a city'))}<div class="postcards">${cities.map(c=>`<a class="postcard" href="${pathFor('city/'+c.key)}"><div class="sketch">${picture(c.art,'')}</div><div class="caption"><h3>${escape(c.name)}</h3><span>${count(cityPlaces(c).length)}</span></div></a>`).join('')}</div></section>
+    return `<section class="hero"><div class="copy"><div class="eyebrow">${t('Ресторанный гид','Restaurant guide','Guía de restaurantes','Restaurantführer','Guide des restaurants')}</div><h1>${t('У каждого города<br><em>свой вкус</em>','Every city has<br><em>its own flavour</em>','Cada ciudad tiene<br><em>su propio sabor</em>','Jede Stadt<br><em>schmeckt anders</em>','Chaque ville a<br><em>sa propre saveur</em>')}</h1><p>${count(places.length)} ${t('в','in','en','in','dans')} ${seo.cityCount}. ${t('От завтрака до ужина.','From breakfast to dinner.','Del desayuno a la cena.','Vom Frühstück bis zum Abendessen.','Du petit déjeuner au dîner.')}</p><div class="row">${link('catalog',placesLabel,'btn primary')}${link('collections',groupsLabel,'btn')}</div></div><div class="scene">${picture('cafe',t('Летнее кафе с красным навесом','A pavement café with a red awning','Terraza de un café con toldo rojo','Straßencafé mit roter Markise','Terrasse de café avec un store rouge'),'',false)}</div></section>
+<section class="cities" id="cities">${section(t('Выберите город','Choose a city','Elige una ciudad','Stadt auswählen','Choisissez une ville'))}<div class="postcards">${cities.map(c=>`<a class="postcard" href="${pathFor('city/'+c.key)}"><div class="sketch">${picture(c.art,'')}</div><div class="caption"><h3>${escape(c.name)}</h3><span>${count(cityPlaces(c).length)}</span></div></a>`).join('')}</div></section>
 <section class="section">${section(groupsLabel)}${groups()}</section>${categoriesNav()}`;
   }
   const paperByline=story=>`<div class="pp-byline"><strong>${escape(guide.title)}</strong><time datetime="${story.published}">${escape(story.date)}</time></div>`;
@@ -172,9 +200,9 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
     if(!meta.story){
       const entries=posts.map(entry=>`<article class="pp-story">${paperByline(entry.story)}
         <h2>${link(entry.path,entry.name)}</h2>${entry.name===entry.description?'':'<p class="pp-copy">'+escape(entry.description)+'</p>'}
-        ${guideLinks(entry.story)}${link(entry.path,t('Читать публикацию','Read story'),'textlink')}</article>`).join('');
+        ${guideLinks(entry.story)}${link(entry.path,t('Читать публикацию','Read story','Leer el artículo','Beitrag lesen','Lire l’article'),'textlink')}</article>`).join('');
       return `<section class="pp">${head(guide.title,paperLabel,meta.description)}
-        ${entries||'<noscript><p>'+t('Для загрузки свежих публикаций и комментариев включите JavaScript в браузере.','Enable JavaScript for new stories and comments.')+'</p></noscript>'}
+        ${entries||'<noscript><p>'+t('Для загрузки свежих публикаций и комментариев включите JavaScript в браузере.','Enable JavaScript for new stories and comments.','Activa JavaScript para ver nuevos artículos y comentarios.','Aktiviere JavaScript für neue Beiträge und Kommentare.','Activez JavaScript pour lire les derniers articles et les commentaires.')+'</p></noscript>'}
         <p>${link('collections',groupsLabel,'textlink')}</p></section>`;
     }
     const {story}=meta;
@@ -190,7 +218,7 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
     }).join('');
     return `<article class="pp pp-story">${paperByline(story)}
       <div class="titlebar"><div><h1>${escape(meta.name)}</h1></div></div>
-      ${paragraphs}${guideLinks(story)}${media}<p class="pp-copy">${link('paper',t('Другие публикации газеты','More from the Journal'),'textlink')}</p></article>`;
+      ${paragraphs}${guideLinks(story)}${media}<p class="pp-copy">${link('paper',t('Другие публикации газеты','More from the Journal','Más artículos de la revista','Mehr aus dem Magazin','Autres articles du journal'),'textlink')}</p></article>`;
   }
   function contents(meta){
     const [kind,key]=meta.path.split('/');
@@ -198,11 +226,11 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
     switch(kind){
       case '':return home();
       case 'catalog':return head(guide.title,placesLabel,meta.description)+
-        `<div class="article prose">${cities.map(city=>`<p>${link('city/'+city.key,city.name,'textlink')} · ${count(cityPlaces(city).length)} · ${link('routes/'+city.key,t('Маршруты','Food walks'),'textlink')}</p>`).join('')}</div>${categoriesNav()}`;
-      case 'city':return `<section class="city-cover">${head(count(cityPlaces(c).length),c.name,c.text)}${picture(c.art,t('Городской набросок · ','City sketch · ')+c.name,'',false)}</section>`+
-        `<nav class="citytools">${link('routes/'+c.key,t('Маршруты ','Food walks ')+c.in,'textlink')}${link('catalog',placesLabel,'textlink')}</nav>`+
+        `<div class="article prose">${cities.map(city=>`<p>${link('city/'+city.key,city.name,'textlink')} · ${count(cityPlaces(city).length)} · ${link('routes/'+city.key,t('Маршруты','Food walks','Rutas gastronómicas','Kulinarische Spaziergänge','Balades gourmandes'),'textlink')}</p>`).join('')}</div>${categoriesNav()}`;
+      case 'city':return `<section class="city-cover">${head(count(cityPlaces(c).length),c.name,c.text)}${picture(c.art,t('Городской набросок · ','City sketch · ','Boceto urbano · ','Stadtskizze · ','Croquis de la ville · ')+c.name,'',false)}</section>`+
+        `<nav class="citytools">${link('routes/'+c.key,t('Маршруты ','Food walks ','Rutas gastronómicas ','Kulinarische Spaziergänge ','Balades gourmandes ')+c.in,'textlink')}${link('catalog',placesLabel,'textlink')}</nav>`+
         rows(cityPlaces(c))+categoriesNav();
-      case 'category':return head(t('Категория','Category'),categories[key],guide.categoryIntro?.[key])+rows(places.filter(p=>p.cat===Number(key)));
+      case 'category':return head(t('Категория','Category','Categoría','Kategorie','Catégorie'),categories[key],guide.categoryIntro?.[key])+rows(places.filter(p=>p.cat===Number(key)));
       case 'place':return venue(byId.get(key));
       case 'collections':return head(guide.title,meta.name,meta.description)+groups();
       case 'paper':return paperContents(meta);
@@ -215,20 +243,32 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
       }
       case 'about':{
         const intro=t('Gastro Times («Гастротаймс») — гастрономический гид по ресторанам, кафе и пекарням. В гиде '+count(places.length)+' в '+seo.cityCount+'.',
-          'Gastro Times is a restaurant guide to '+count(places.length)+' in '+seo.cityCount+'. Find cafés, bakeries and restaurants, and explore local landmarks on a food walk.');
+          'Gastro Times is a restaurant guide to '+count(places.length)+' in '+seo.cityCount+'. Find cafés, bakeries and restaurants, and explore local landmarks on a food walk.',
+          'Gastro Times es una guía gastronómica con '+count(places.length)+' en '+seo.cityCount+'. Encuentra cafés, panaderías y restaurantes y recorre la ciudad a pie.',
+          'Gastro Times ist ein Restaurantführer mit '+count(places.length)+' in '+seo.cityCount+'. Entdecke Cafés, Bäckereien und Restaurants auf einem Spaziergang.',
+          'Gastro Times est un guide gourmand qui réunit '+count(places.length)+' dans '+seo.cityCount+'. Découvrez cafés, boulangeries et restaurants au fil de vos balades.');
         const blocks=[
-          [t('Как собран гид','How we choose places'),t('Для карточек мы изучаем меню, сайты ресторанов, карты, гастрономические издания и отзывы. В галереях есть ссылки на источники снимков.',
-            'We consult menus, venue websites, maps, food publications and reviews. The galleries link to the original photo sources.')],
-          [t('Сколько стоит обед','Comparing prices'),t('Четыре уровня цен помогают сравнить заведения в городе. Для России дополнительно указываем ориентир в рублях на человека. Расчётные диапазоны отмечены отдельно. Уточните цены и часы работы перед поездкой.',
-            'Four price levels help you compare venues in a city. For Russia we also give a cost per person in roubles, with estimates labelled separately. Check menus and opening hours before visiting.')],
-          [t('Гастрономический паспорт','Food passport'),t('Включите JavaScript, чтобы отмечать посещения и писать отзывы. Читать гид можно без регистрации.',
-            'Enable JavaScript to record visits and write reviews. You can read the guide without an account.')]];
+          [t('Как собран гид','How we choose places','Cómo elegimos los locales','So wählen wir Lokale aus','Comment nous sélectionnons nos adresses'),t('Для карточек мы изучаем меню, сайты ресторанов, карты, гастрономические издания и отзывы. В галереях есть ссылки на источники снимков.',
+            'We consult menus, venue websites, maps, food publications and reviews. The galleries link to the original photo sources.',
+            'Consultamos cartas, webs de restaurantes, mapas, publicaciones gastronómicas y reseñas. En las galerías encontrarás enlaces a las fotos originales.',
+            'Wir sichten Speisekarten, Websites, Stadtpläne, Fachzeitschriften und Bewertungen. In den Galerien sind die Quellen der Fotos verlinkt.',
+            'Nous consultons les menus, les sites des restaurants, les cartes, la presse gastronomique et les avis. Les galeries indiquent les sources des photos.')],
+          [t('Сколько стоит обед','Comparing prices','Cómo comparar precios','Preise vergleichen','Comparer les prix'),t('Четыре уровня цен помогают сравнить заведения в городе. Для России дополнительно указываем ориентир в рублях на человека. Расчётные диапазоны отмечены отдельно. Уточните цены и часы работы перед поездкой.',
+            'Four price levels help you compare venues in a city. For Russia we also give a cost per person in roubles, with estimates labelled separately. Check menus and opening hours before visiting.',
+            'Cuatro niveles de precio permiten comparar locales de una misma ciudad. En Rusia también se indica el gasto por persona en rublos, con las estimaciones señaladas aparte. Comprueba los precios y horarios antes de ir.',
+            'Vier Preisstufen helfen, Lokale in einer Stadt zu vergleichen. Für Russland zeigen wir auch Preise pro Person in Rubel an. Schätzungen sind gekennzeichnet. Prüfe vor dem Besuch die Speisekarte und die Öffnungszeiten.',
+            'Quatre niveaux de prix permettent de comparer les établissements d’une ville. En Russie, nous indiquons aussi le prix par personne en roubles et précisons s’il s’agit d’une estimation. Vérifiez le menu et les horaires avant de partir.')],
+          [t('Гастрономический паспорт','Food passport','Pasaporte gastronómico','Kulinarischer Reisepass','Passeport gourmand'),t('Включите JavaScript, чтобы отмечать посещения и писать отзывы. Читать гид можно без регистрации.',
+            'Enable JavaScript to record visits and write reviews. You can read the guide without an account.',
+            'Activa JavaScript para registrar tus visitas y escribir reseñas. Puedes consultar la guía sin crear una cuenta.',
+            'Aktiviere JavaScript, um Besuche zu speichern und Bewertungen zu schreiben. Den Guide kannst du ohne Konto lesen.',
+            'Activez JavaScript pour noter vos visites et rédiger des avis. La consultation du guide est libre, même sans compte.')]];
         return head(guide.title,meta.name,intro)+`<div class="article prose">${blocks.map(([h,p])=>'<h2>'+h+'</h2><p>'+p+'</p>').join('')}${link('catalog',placesLabel,'textlink')}</div>`;
       }
       case 'install':{
         const apk=read('js/install.js').match(/downloads\/[A-Za-z0-9._-]+\.apk/)?.[0];
         return head(guide.title,meta.name,meta.description)+
-          `<div class="article prose"><h2>Android</h2><p>${t('Скачайте и откройте файл приложения на Android или добавьте сайт на главный экран через меню Chrome.','Download and open the APK on Android or use the Chrome menu to add the site to your Home screen.')}</p>${apk?'<noscript><p><a class="btn primary" href="'+apk+'" download>'+t('Скачать APK для Android','Download Android APK')+'</a></p></noscript>':''}<h2>iPhone ${t('и','and')} iPad</h2><p>${t('Откройте гид в Safari. Нажмите «Поделиться», выберите «На экран „Домой“» и нажмите «Добавить».','Open the guide in Safari. Tap Share, choose Add to Home Screen, then tap Add.')}</p></div>`;
+          `<div class="article prose"><h2>Android</h2><p>${t('Скачайте и откройте файл приложения на Android или добавьте сайт на главный экран через меню Chrome.','Download and open the APK on Android or use the Chrome menu to add the site to your Home screen.','Descarga y abre el archivo APK en Android o utiliza el menú de Chrome para añadir la web a la pantalla de inicio.','Lade die APK für Android herunter und öffne sie. Im Chrome-Menü kannst du die Website auch zum Startbildschirm hinzufügen.','Téléchargez et ouvrez le fichier APK sur Android ou ajoutez le site à votre écran d’accueil depuis le menu de Chrome.')}</p>${apk?'<noscript><p><a class="btn primary" href="'+apk+'" download>'+t('Скачать APK для Android','Download Android APK','Descargar APK para Android','APK für Android herunterladen','Télécharger l’APK pour Android')+'</a></p></noscript>':''}<h2>iPhone ${t('и','and','y','und','et')} iPad</h2><p>${t('Откройте гид в Safari. Нажмите «Поделиться», выберите «На экран „Домой“» и нажмите «Добавить».','Open the guide in Safari. Tap Share, choose Add to Home Screen, then tap Add.','Abre la guía en Safari. Pulsa «Compartir», selecciona «Añadir a pantalla de inicio» y pulsa «Añadir».','Öffne den Guide in Safari. Tippe auf „Teilen“, wähle „Zum Home-Bildschirm“ und tippe auf „Hinzufügen“.','Ouvrez le guide dans Safari. Touchez « Partager », puis « Sur l’écran d’accueil » et enfin « Ajouter ».')}</p></div>`;
       }
       default:throw Error('Missing layout for '+meta.path);
     }
@@ -247,9 +287,10 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
       '<script type="application/ld+json" id="gt-seo-json">'+safeJSON(meta.schema)+'</script>',
       ...(meta.snapshot?['<script type="application/json" id="gt-paper-snapshot">'+safeJSON(meta.snapshot)+'</script>']:[]),
       '<!--/gt-seo-head-->'].join('\n');
-    const other=english?'ru':'en';
-    const switcher=meta.alternates?`<a href="${pathFor(meta.path,other)}" hreflang="${other}" lang="${other}">${t('English','Русский')}</a>`:'';
-    const bodyHtml=['<!--gt-seo-body-->',mast.replace('</nav>',switcher+'</nav>'),'<main class="wrap">'+crumbbar(meta)+contents(meta)+'</main>',foot,'<!--/gt-seo-body-->'].join('\n');
+    const switcher=locales.filter(l=>l!==lang&&meta.alternates?.[l]).map(l=>
+      `<a href="${pathFor(meta.path,l)}" lang="${l}">${nativeNames[l]}</a>`).join(' ');
+    const bodyHtml=['<!--gt-seo-body-->',mast,'<main class="wrap">'+crumbbar(meta)+contents(meta)+'</main>',
+      foot.replace('</div>',()=>switcher+'</div>'),'<!--/gt-seo-body-->'].join('\n');
     return template.replace(oldHead,()=>headHtml).replace(oldBody,()=>bodyHtml);
   }
   const routeKeys=['','catalog','about','install','collections','paper',
@@ -294,39 +335,39 @@ function render({guide,places,editorial,photos},english,{news,entries,urls,title
     const target=pathFor('place/'+p.id);
     // Keep saved links from earlier releases valid. A script preserves filters and anchors.
     const redirect=`<!doctype html><html lang="${seo.lang}"><head><meta charset="utf-8"><title>${escape(p.name)}</title><link rel="canonical" href="${seo.url('place/'+p.id)}"><meta http-equiv="refresh" content="0;url=${target}"><script>location.replace("${target}"+location.search+location.hash)</script></head><body><a href="${target}">${escape(p.name)}</a></body></html>`;
-    write((english?'en/':'')+'place/'+p.id+'/index.html',redirect);
+    write(lang+'/'+'place/'+p.id+'/index.html',redirect);
   }
-  if(english)return;
-  const missing=`<title>Страница не найдена | Gastro Times</title>\n<base href="/">\n<meta name="robots" content="noindex,follow">`;
-  // GitHub Pages serves this document with a 404 for a newly published article until the
-  // next deploy. Load the normal app in place for this route only. Keep the incoming URL.
-  const scripts=/<script\b[^>]*>[\s\S]*?<\/script>\s*/g;
-  const appScripts=template.match(scripts).join('\n');
-  const loadArticle=`<template id="paper-scripts">${appScripts}</template>
-<script>
-if (/^\\/en\\/paper\\/[a-f0-9-]{36}\\/?$/i.test(location.pathname)){
-  const fallback=new URL('/en/',location.origin);
-  fallback.search=location.search;
-  fallback.searchParams.set('page',location.pathname.slice(4).replace(/\\/$/,''));
-  location.replace(fallback.href);
-}
-if (/^\\/paper\\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\/?$/i.test(location.pathname)) {
-  document.title='Газета Gastro Times';
-  document.querySelector('main').innerHTML='<p role="status">Открываем публикацию…</p><p><a class="textlink" href="/paper/">Перейти в газету</a></p>';
-  for (const original of document.querySelector('#paper-scripts').content.querySelectorAll('script')) {
-    const element=document.createElement('script');
-    element.async=false;
-    if (original.hasAttribute('src')) element.src=original.getAttribute('src');
-    else element.textContent=original.textContent;
-    document.body.append(element);
+  if(lang!=='ru')return;
+  // A new article may be visible through the API before the next static deployment.
+  // Route only well-formed story identifiers to the matching localized app shell.
+  const missing='<title>404 | Gastro Times</title><base href="/"><meta name="robots" content="noindex,follow">';
+  const fallback=`<script>
+(() => {
+  const match=location.pathname.match(/^\\/(?:(ru|en|es|de|fr)\\/)?(paper\\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\\/?$/i);
+  if(match){
+    const dest=new URL('/'+(match[1]||'ru').toLowerCase()+'/',location.origin);
+    dest.search=location.search;
+    dest.searchParams.set('page',match[2].toLowerCase());
+    dest.hash=location.hash;
+    location.replace(dest.href);
+    return;
   }
-}
+  const lang=location.pathname.split('/')[1];
+  const msg={ru:'Страница не найдена',en:'Page not found',es:'Página no encontrada',de:'Seite nicht gefunden',fr:'Page introuvable'};
+  if(Object.prototype.hasOwnProperty.call(msg,lang)){
+    document.documentElement.lang=lang;
+    document.querySelector('h1').textContent=msg[lang];
+    document.title=msg[lang]+' | Gastro Times';
+    document.querySelector('.brand').href='/'+lang+'/';
+  }
+})();
 </script>`;
+  const links=locales.map(code=>'<a class="textlink" lang="'+code+'" href="/'+code+'/">'+nativeNames[code]+'</a>').join(' · ');
   write('404.html',template.replace(oldHead,()=>missing)
-    .replace(scripts,'')
-    .replace(oldBody,()=>mast+'<main class="wrap">'+head('Ошибка 404','Страница не найдена','Загляните в каталог или выберите город на главной странице.')+
-      '<div class="row">'+link('','На главную','btn primary')+link('catalog','Все места','btn')+link('paper','Газета','btn')+'</div></main>'+foot)
-    .replace('</body>',()=>loadArticle+'\n</body>'));
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>\s*/g,'')
+    .replace(oldBody,()=>'<header><div class="wrap mast">'+brand+'</div></header><main class="wrap">'+
+      head('404','Страница не найдена')+'<div class="row">'+links+'</div></main>')
+    .replace('</body>',()=>fallback+'\n</body>'));
 }
 if(require.main===module){
   const args=process.argv.slice(2);

@@ -22,16 +22,23 @@
   // A shared deep link selects its own locale. Keep the saved choice on first
   // launch from the app icon and when opening the service worker's fallback.
   const web=/^https?:$/.test(location.protocol)&&location.hostname!=='appassets.androidplatform.net'&&!!document.querySelector('base');
-  const onEnglishPath=/^\/en(?:\/|$)/.test(location.pathname);
+  const names={ru:'Русский',en:'English',es:'Español',de:'Deutsch',fr:'Français'};
+  const valid=code=>Object.prototype.hasOwnProperty.call(names,code);
+  const supported=web?Object.keys(names):['ru','en'];
+  const prefix=/^\/(ru|en|es|de|fr)(?=\/|$)/;
   const home=/^\/(?:index\.html)?$/.test(location.pathname);
-  let lang=web?(onEnglishPath||(home&&read('lang')==='en')?'en':'ru'):(read('lang')==='en'?'en':'ru');
+  const explicit=location.pathname.match(prefix)?.[1];
+  const saved=read('lang');
+  const preferred=()=>[...(navigator.languages||[]),navigator.language].map(l=>(l||'').split('-')[0].toLowerCase()).find(valid)||'en';
+  let lang=web?(explicit||(home?(valid(saved)?saved:preferred()):'ru')):(saved==='en'?'en':'ru');
   function localizedURL(language){
     const u=new URL(location.href);
-    const plain=u.pathname.replace(/^\/en(?=\/|$)/,'')||'/';
-    u.pathname=(language==='en'?'/en':'')+plain;
+    const plain=u.pathname.replace(prefix,'')||'/';
+    u.pathname='/'+language+(home?'/':plain);
     return u.href;
   }
-  if(web&&home&&lang==='en')history.replaceState(history.state,'',localizedURL('en'));
+  // Old links without a language keep their Russian content. Never override a shared URL.
+  if(web&&!explicit)history.replaceState(history.state,'',localizedURL(lang));
   function paint() {
     root.dataset.theme = theme;
     root.style.colorScheme = theme;
@@ -48,13 +55,16 @@
     paint();
   }
   function setLang(value) {
-    if ((value !== 'en' && value !== 'ru') || value === lang) return;
+    if (!supported.includes(value)) return;
     const saved=save('lang', value);
+    if(value===lang)return;
     if(web){
-      if(value==='en'&&/^\/paper\/[a-f0-9-]+\/?$/i.test(location.pathname)&&!Paper.hasEdition(location.pathname.split('/')[2])){
-        const u=new URL(localizedURL(value));u.searchParams.set('page',location.pathname.slice(1).replace(/\/$/,''));u.pathname='/en/';
-        location.replace(u.href);
-      }else location.replace(localizedURL(value));
+      const u=new URL(localizedURL(value));
+      const story=u.pathname.match(/^\/(?:en|es|de|fr)\/paper\/([a-f0-9-]+)\/?$/i);
+      if(story&&!Paper.hasEdition(story[1],value)){
+        u.searchParams.set('page','paper/'+story[1]);u.pathname='/'+value+'/';
+      }
+      location.assign(u.href);
     }else if(saved){lang=value;location.reload()}
   }
   addEventListener('storage', event => {
@@ -64,13 +74,13 @@
     }
   });
 
-  const text = lang === 'en' ? {
-    title: 'Settings', theme: 'Theme', light: 'Light', dark: 'Dark',
-    language: 'Language', done: 'Done', close: 'Close'
-  } : {
-    title: 'Настройки', theme: 'Тема оформления', light: 'Светлая', dark: 'Тёмная',
-    language: 'Язык интерфейса', done: 'Готово', close: 'Закрыть'
-  };
+  const text = {
+    ru:{title:'Настройки',theme:'Тема оформления',light:'Светлая',dark:'Тёмная',language:'Язык интерфейса',done:'Готово',close:'Закрыть'},
+    en:{title:'Settings',theme:'Theme',light:'Light',dark:'Dark',language:'Language',done:'Done',close:'Close'},
+    es:{title:'Ajustes',theme:'Tema',light:'Claro',dark:'Oscuro',language:'Idioma',done:'Listo',close:'Cerrar'},
+    de:{title:'Einstellungen',theme:'Farbschema',light:'Hell',dark:'Dunkel',language:'Sprache',done:'Fertig',close:'Schließen'},
+    fr:{title:'Paramètres',theme:'Thème',light:'Clair',dark:'Sombre',language:'Langue',done:'Terminé',close:'Fermer'}
+  }[lang];
   const art = {
     settings: '<path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
     light: '<circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
@@ -99,7 +109,7 @@
         <div>${choice('theme', 'light', text.light)}${choice('theme', 'dark', text.dark)}</div>
       </fieldset>
       <fieldset><legend>${text.language}</legend>
-        <div>${choice('lang', 'ru', 'Русский')}${choice('lang', 'en', 'English')}</div>
+        <div>${supported.map(code=>choice('lang', code, names[code])).join('')}</div>
       </fieldset>
       <button type="button" data-action="close" class="btn primary">${text.done}</button>
     </section>`, 'gt-prefs');
@@ -115,5 +125,5 @@
     });
   }
   function close() { document.querySelector('dialog.gt-prefs[open]')?.close(); }
-  window.GTPrefs = Object.freeze({get lang() { return lang; }, get theme() { return theme; }, setTheme, setLang, button, open, close});
+  window.GTPrefs = Object.freeze({names:Object.freeze(names),localizedURL,get lang() { return lang; }, get theme() { return theme; }, setTheme, setLang, button, open, close});
 })();

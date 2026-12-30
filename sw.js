@@ -5,15 +5,17 @@ const shell=prefix+'shell-v4a',images=prefix+'images-v5';
 const local=path=>new URL(path,appRoot).href;
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(shell);
-  const index=await fetch(local('./'),{cache:'reload'});
-  if(!index.ok)throw Error('Missing app entry point');
-  const html=await index.clone().text();
-  const assets=Array.from(html.matchAll(/(?:src|href)="([^"]+)"/g),m=>m[1])
-    .filter(name=>/^(?:assets\/|js\/|[a-z-]+\.css|site\.webmanifest)/.test(name));
-  const start=[...new Set([...assets,'assets/brand/gt.webp','assets/brand/gastro-times.webp',
-    'assets/grain.svg','assets/cafe.webp','assets/brand/app-192.png'])];
-  await cache.addAll(start.map(name=>new Request(local(name),{cache:'reload'})));
-  await cache.put(local('./'),index);
+  const start=new Set(['assets/brand/gt.webp','assets/brand/gastro-times.webp',
+    'assets/grain.svg','assets/cafe.webp','assets/brand/app-192.png','site.webmanifest']);
+  await Promise.all(['','ru/','en/','es/','de/','fr/'].map(async path=>{
+    const index=await fetch(local(path),{cache:'reload'});
+    if(!index.ok)throw Error('Missing guide '+path);
+    const html=await index.clone().text();
+    for(const [,name] of html.matchAll(/(?:src|href)="([^"]+)"/g))
+      if(/^(?:js\/|[a-z-]+\.css|(?:site|app-[a-z]{2})\.webmanifest)/.test(name))start.add(name);
+    await cache.put(local(path),index);
+  }));
+  await cache.addAll([...start].map(name=>new Request(local(name),{cache:'reload'})));
   await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
@@ -26,7 +28,10 @@ async function documentPage(request){
    const response=await fetch(request,{cache:'no-cache'});
    if(response.ok||response.status===404)return response;
  }catch{}
- return (await cache.match(local('./')))||Response.error();
+ const u=new URL(request.url);
+ const lang=u.pathname.match(/^\/(ru|en|de|es|fr)(?:\/|$)/)?.[1];
+ if(!lang&&u.pathname!=='/'&&u.pathname!=='/index.html')return Response.redirect(local('ru'+u.pathname+u.search),302);
+ return (await cache.match(local(lang?lang+'/':'./')))||Response.error();
 }
 async function asset(request){
  const cache=await caches.open(shell);
@@ -55,7 +60,7 @@ self.addEventListener('fetch',event=>{
  const r=event.request,u=new URL(r.url);
  if(r.method!=='GET'||u.origin!==appRoot.origin||!u.pathname.startsWith(appRoot.pathname))return;
  const path=u.pathname.slice(appRoot.pathname.length);
- const route=path.replace(/^en(?:\/|$)/,'');
+ const route=path.replace(/^(?:ru|en|es|de|fr)(?:\/|$)/,'');
  if(r.mode==='navigate'&&(route===''||route==='index.html'||/^(?:(?:catalog|install|about|collections|paper)|(?:city|place|routes|route|collection|category|paper)\/[^/]+)\/(?:index\.html)?$/.test(route)))event.respondWith(documentPage(r));
- else if(/^(?:assets\/|js\/|[a-z-]+\.css$|site\.webmanifest$)/.test(path))event.respondWith(asset(r));
+ else if(/^(?:assets\/|js\/|[a-z-]+\.css$|(?:site|app-[a-z]{2})\.webmanifest$)/.test(path))event.respondWith(asset(r));
 });

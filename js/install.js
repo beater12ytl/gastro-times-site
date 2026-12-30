@@ -14,7 +14,7 @@ const Install=(()=>{
    const home=link('',gtL('На главную',"Go home"),'btn primary');
    const apk='downloads/Gastro-Times-1.3.2.apk';
    const direct=ios?'':`<div class="gt-apk">
-    <a class="btn primary" href="${apk}" download="Gastro-Times-1.3.2.apk">${icon('install',20)}${gtL("Скачать","Download")} APK ${gtL("для","for")} Android</a>
+    <a class="btn primary" href="${apk}" download="Gastro-Times-1.3.2.apk">${icon('install',20)}${gtL("Скачать APK для Android","Download APK for Android")}</a>
     <small>Android ${gtL("8.0 и новее · 1.3.2 · 74,3 МБ","8.0 and up · 1.3.2 · 74.3 MB")}</small>
    </div>`;
    const methods=`<button type="button" class="btn ${ios?'primary':''}" data-action="install-go" ${promptEvent?'':'hidden'}>${icon('install',20)}${ios?gtL('Установить',"Install"):gtL('На главный экран',"Add to Home Screen")}</button>${btn('install-copy',icon('copy',18)+gtL('Скопировать ссылку',"Copy link"),'btn')}`;
@@ -33,7 +33,7 @@ const Install=(()=>{
    ${direct}
    <div class="row">${installed()?home:methods}</div>
    <p role="status" id="install-status"></p></div></div>
-   ${ios?'':`<div class="gt-apk-help"><h2>${gtL("Как установить","How to install")} APK</h2>
+   ${ios?'':`<div class="gt-apk-help"><h2>${GTLang==='de'?'APK installieren':gtL("Как установить","How to install")+' APK'}</h2>
     <p>${gtL("Откройте скачанный файл на телефоне и нажмите «Установить». Если","Open the downloaded file on your phone and tap Install. If")} Android ${gtL("запросит разрешение, дайте его только для этого браузера или файлового менеджера. После установки разрешение можно отключить.","asks for permission, grant it only to this browser or file manager. You can turn it off afterwards.")}</p>
     <p>${gtL("Если у вас уже есть Gastro Times, откройте скачанный APK и выберите «Обновить». Удалять приложение не нужно.","If you already have Gastro Times, open the downloaded APK and tap Update. There’s no need to uninstall the app.")}</p>
     <p>${gtL("Начиная с версии 1.3.0 следующие обновления APK можно скачивать прямо в Gastro Times. Нажмите «Обновить». При первом обновлении Android может попросить разрешить установку из этого источника для Gastro Times. Вернитесь в приложение и подтвердите установку.","Starting with version 1.3.0, future APK updates download inside Gastro Times. Tap Update. The first time, Android may ask you to allow installs from this source for Gastro Times. Return to the app and confirm installation.")}</p>

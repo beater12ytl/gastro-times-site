@@ -44,6 +44,8 @@ jobs:
       - name: Read public posts at one revision
         run: node tools/paper.cjs fetch
       - name: Build website, structured data and sitemap
+        env:
+          GT_JOURNAL_LOCALIZED: ${{ secrets.GT_JOURNAL_LOCALIZED }}
         run: node tools/site.cjs public
       # The original workflow registers the shared catalog with Supabase.
       # This independent site only needs public data and the public verification key.

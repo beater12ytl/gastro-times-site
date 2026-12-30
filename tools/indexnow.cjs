@@ -58,18 +58,33 @@ function pageHash(html, url) {
   }));
 }
 
-function scan(root) {
-  const sitemap = fs.readFileSync(path.join(root,'sitemap.xml'));
-  const xml = sitemap.toString('utf8');
-  const pages = new Map();
-  for (const [,url] of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
-    check(validURL(url) && !pages.has(url),'Invalid or duplicate sitemap URL');
-    const file = path.join(root,url.slice(origin.length+1),'index.html');
-    pages.set(url,pageHash(fs.readFileSync(file,'utf8'),url));
+const locales=['ru','en','de','es','fr'];
+const locations=xml=>[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+function readMaps(root){
+  const read=name=>fs.readFileSync(path.join(root,name));
+  const sitemap=read('sitemap.xml'), xml=sitemap.toString();
+  const maps=new Map([['sitemap.xml',sitemap]]);
+  const expected=locales.map(lang=>origin+'/sitemap-'+lang+'.xml');
+  const children=locations(xml);
+  check(/<\/sitemapindex>\s*$/.test(xml)&&children.length===expected.length&&expected.every(url=>children.includes(url)),'Incomplete sitemap index');
+  const urls=[origin+'/'];
+  for(const lang of locales){
+    const file='sitemap-'+lang+'.xml', bytes=read(file),child=bytes.toString(),links=locations(child);
+    check(/<\/urlset>\s*$/.test(child)&&links.includes(origin+'/'+lang+'/')&&links.length<=50000&&links.length===(child.match(/<url(?:\s|>)/g)||[]).length&&links.every(x=>validURL(x)&&x.startsWith(origin+'/'+lang+'/')),'Incomplete sitemap '+file);
+    maps.set(file,bytes);urls.push(...links);
   }
-  check(/<\/urlset>\s*$/.test(xml) && pages.has(origin+'/') &&
-    pages.size === (xml.match(/<url(?:\s|>)/g)||[]).length, 'Incomplete sitemap');
-  return {sitemap,pages};
+  check(new Set(urls).size===urls.length,'Invalid or duplicate URL');
+  return {sitemap,maps,urls};
+}
+function scan(root) {
+  const {sitemap,maps,urls}=readMaps(root);
+  const pages = new Map();
+  for (const url of urls) {
+    const file = path.join(root,url.slice(origin.length+1),'index.html');
+    const text=fs.readFileSync(file,'utf8');
+    pages.set(url,url===origin+'/'?hash(text):pageHash(text,url));
+  }
+  return {sitemap,maps,pages};
 }
 function previous(file) {
   if (!fs.existsSync(file)) return new Map();
@@ -92,7 +107,7 @@ function diff(old,pages) {
   return {added,changed,removed};
 }
 
-async function verifyDeployment(sitemap, revision, request) {
+async function verifyDeployment(maps, revision, request) {
   const load = async (url,attempt) => {
     const response = await request(url+'?gt_index='+revision+'-'+attempt,{
       cache:'no-store',redirect:'error',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(15000)
@@ -104,8 +119,8 @@ async function verifyDeployment(sitemap, revision, request) {
   for(let attempt=0;attempt<4;attempt++){
     if(attempt) await new Promise(resolve=>setTimeout(resolve,2000*attempt));
     try {
-      const [key,live] = await Promise.all([load(keyLocation,attempt),load(origin+'/sitemap.xml',attempt)]);
-      if (key.toString('utf8').trim()===publicKey && hash(live)===hash(sitemap)) return;
+      const [key,...live]=await Promise.all([load(keyLocation,attempt),...[...maps.keys()].map(file=>load(origin+'/'+file,attempt))]);
+      if (key.toString('utf8').trim()===publicKey && [...maps.values()].every((data,i)=>hash(data)===hash(live[i]))) return;
     } catch { /* do not print any response text */ }
   }
   throw new Error('Live ownership key or sitemap could not be verified');
@@ -114,7 +129,7 @@ async function verifyDeployment(sitemap, revision, request) {
 // Keep just the sitemap and page digests between jobs, never article text.
 // The previous live sitemap lets us report removals even after cache expiry.
 async function pack(root,request){
-  const {sitemap,pages}=scan(root);
+  const {maps,pages}=scan(root);
   // During the initial domain setup there may be no DNS, certificate or sitemap.
   // Never block a Pages deployment on the availability of the prior artifact.
   // The last accepted state remains the primary record of removed URLs.
@@ -125,14 +140,20 @@ async function pack(root,request){
     });
     if(response.ok){
       const xml=await response.text();
-      if(/<\/urlset>\s*$/.test(xml))
+      if(/<\/sitemapindex>\s*$/.test(xml)){
+        const files=locations(xml).filter(x=>locales.some(l=>x===origin+'/sitemap-'+l+'.xml'));
+        for(const uri of files){
+          const res=await request(uri+'?before='+Date.now(),{redirect:'error',signal:AbortSignal.timeout(20000)});
+          if(res.ok)removed.push(...locations(await res.text()).filter(u=>validURL(u)&&!pages.has(u)));
+        }
+      } else if(/<\/urlset>\s*$/.test(xml))
         removed=[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]).filter(u=>validURL(u)&&!pages.has(u));
     }
   } catch { console.log('No previous sitemap available. Using the last accepted state.'); }
   const target=path.resolve('index-data');
   check(!target.startsWith(root+path.sep)&&target!==root,'Keep snapshot outside artifact');
   fs.mkdirSync(target,{recursive:true});
-  fs.writeFileSync(path.join(target,'sitemap.xml'),sitemap);
+  for(const [file,bytes] of maps)fs.writeFileSync(path.join(target,file),bytes);
   fs.writeFileSync(path.join(target,'digests.json'),JSON.stringify({version:1,host,pages:Object.fromEntries(pages)}));
   fs.writeFileSync(path.join(target,'removed.json'),JSON.stringify(removed));
   console.log('Prepared',pages.size,'URLs and',removed.length,'removed pages');
@@ -146,11 +167,10 @@ async function run(args, request=globalThis.fetch) {
   const file = path.resolve(process.env.GT_INDEX_STATE || path.join(root,'..','.gt-indexnow-state.json'));
   const relative = path.relative(root,file);
   check(relative.startsWith('..'+path.sep) || path.isAbsolute(relative),'Keep GT_INDEX_STATE outside the deployed artifact');
-  const {sitemap,pages}=packed?{sitemap:fs.readFileSync(path.join(root,'sitemap.xml')),
-    pages:previous(path.join(root,'digests.json'))}:scan(root);
+  const {maps,urls:expected,pages}=packed?{...readMaps(root),pages:previous(path.join(root,'digests.json'))}:scan(root);
   const old=previous(file);
   if(packed){
-    const urls=[...sitemap.toString('utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+    const urls=expected;
     check(pages.has(origin+'/')&&urls.length===pages.size&&new Set(urls).size===urls.length&&urls.every(u=>pages.has(u)),'Incomplete sitemap');
     for(const url of JSON.parse(fs.readFileSync(path.join(root,'removed.json'),'utf8'))){
       check(validURL(url)&&!pages.has(url),'Invalid cached removal');
@@ -165,7 +185,7 @@ async function run(args, request=globalThis.fetch) {
 
   const state=JSON.stringify({version:1,host,pages:Object.fromEntries(pages)});
   try{
-    await verifyDeployment(sitemap,hash(state).slice(0,20),request);
+    await verifyDeployment(maps,hash(state).slice(0,20),request);
   }catch(error){
     if(!packed||!process.env.GITHUB_OUTPUT||old.size)throw error;
     console.log('::notice::IndexNow pending DNS and HTTPS. Run the workflow again when the new domain serves this deployment.');
@@ -175,7 +195,7 @@ async function run(args, request=globalThis.fetch) {
   for(let i=0;i<urls.length;i+=10000){
     // Space the first large import and open a fresh connection per batch.
     // Retry transport errors once. A returned HTTP error always stops this run.
-    if(i>0)await new Promise(resolve=>setTimeout(resolve,3000));
+    if(i>0)await new Promise(resolve=>setTimeout(resolve,5000));
     const body=JSON.stringify({host,key:publicKey,keyLocation,urlList:urls.slice(i,i+10000)});
     let response;
     for(let attempt=0;attempt<2;attempt++){

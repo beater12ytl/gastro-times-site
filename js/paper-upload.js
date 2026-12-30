@@ -2,8 +2,7 @@
 // The session stays on the project RPC/edge path. Storage receives a separate
 // upload token scoped to one random key in the private staging bucket.
 async function uploadPaperMedia(file, token) {
-  const english=globalThis.GTEN??(globalThis.GTPrefs?.lang==='en');
-  const t=(ru,en)=>english?en:ru;
+  const t=gtL;
   function fail(status, message) { throw Object.assign(new Error(message), {status}); }
   const invalid = () => fail(400, t('Выберите фотографию JPEG, PNG, WebP или видео MP4, WebM.','Choose a JPEG, PNG or WebP photo, or an MP4 or WebM video.'));
   if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token))

@@ -1,11 +1,12 @@
 "use strict";
-window.GTEN = window.GTPrefs?.lang === 'en';
-window.GTLocale = GTEN ? 'en-GB' : 'ru-RU';
-function gtL(ru, en) { return GTEN ? en : ru; }
+window.GTLang = window.GTPrefs?.lang || 'ru';
+window.GTEN = GTLang !== 'ru';
+window.GTLocale = {ru:'ru-RU',en:'en-GB',es:'es-ES',de:'de-DE',fr:'fr-FR'}[GTLang];
+function gtL(ru, en) { return window.GTUI(GTLang,ru,en); }
 
 // Keep identifiers, geographic data, author text and saved visits independent of language.
 (() => {
-  const dict = window.GTEnglish;
+  const dict = (GTEN && GTLang!=='en' ? window.GTLocalize?.(GTLang) : null) || window.GTEnglish;
   const guide = window.GUIDE;
   if (!dict) return;
   for (const p of window.PLACES) {
@@ -26,10 +27,10 @@ function gtL(ru, en) { return GTEN ? en : ru; }
   for (const key of ['categories','categoryIntro','occasions']) guide[key] = dict[key];
   for (const s of guide.selections) Object.assign(s, dict.selections[s.id]);
   for (const r of window.EDITORIAL.routes) Object.assign(r, dict.routes[r.id]);
-  const kinds = {'Блюдо':'Dish','Интерьер':'Interior','Фасад':'Exterior','Заведение':'Venue'};
+  const kinds = {'Блюдо':gtL('Блюдо','Dish'),'Интерьер':gtL('Интерьер','Interior'),'Фасад':gtL('Фасад','Exterior'),'Заведение':gtL('Заведение','Venue')};
   for (const photos of Object.values(window.PHOTOS || {})) {
-    for (const p of photos) p.kind = kinds[p.kind] || 'Venue';
+    for (const p of photos) p.kind = kinds[p.kind] || kinds['Заведение'];
   }
   if(!document.getElementById('gt-seo-json'))document.querySelector('meta[name=description]')?.setAttribute('content',
-    'Gastro Times restaurant guide. Find a café, explore local dishes and plan a food walk through the city.');
+    gtL('Ресторанный гид Gastro Times','Gastro Times restaurant guide. Find a café, explore local dishes and plan a food walk through the city.'));
 })();

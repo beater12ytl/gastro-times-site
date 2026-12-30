@@ -4,7 +4,7 @@ function pathOf(url){
  if(url.searchParams.has('page'))return internalPath(url.searchParams.get('page'));
  if(window.GTPhone||url.protocol==='file:')return window.START_PATH||'';
  const path=url.pathname.slice(rootURL.pathname.length).replace(/(?:index\.html)?\/?$/,'').replace(/\/$/,'');
- try{return internalPath(decodeURIComponent(path).replace(/^en(?:\/|$)/,''))}catch{return path}
+ try{return internalPath(decodeURIComponent(path).replace(/^(?:ru|en|es|de|fr)(?:\/|$)/,''))}catch{return path}
 }
 const startPath=()=>pathOf(new URL(location.href));
 if(!window.GTPhone&&qs.has('page')&&isPublicPath(qs.get('page'))){

@@ -6,7 +6,7 @@
 
   const counter = 115954424;
   const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
-  const visit = {'Платформа':'Сайт','Домен':location.hostname,'Способ запуска':standalone?'Веб-приложение':'Браузер'};
+  const visit = {'Платформа':'Сайт','Домен':location.hostname,'Язык':document.documentElement.lang,'Способ запуска':standalone?'Веб-приложение':'Браузер'};
   const source = 'https://mc.yandex.ru/metrika/tag.js?id=115954424';
   const ym = window.ym = window.ym || function () { (ym.a = ym.a || []).push(arguments); };
   ym.l = ym.l || Date.now();
@@ -26,9 +26,9 @@
   function page(url) {
     const raw = (url.searchParams.get('page') || url.pathname)
       .replace(/\/index\.html$/, '').replace(/^\/|\/$/g, '').toLowerCase();
-    const english=/^\/en(?:\/|$)/.test(url.pathname);
-    const path = url.searchParams.has('page')?raw:raw.replace(/^en(?:\/|$)/,'');
-    const result = new URL(english?'/en/':'/', location.origin);
+    const language=/^\/(ru|en|de|es|fr)(?:\/|$)/.exec(url.pathname)?.[1];
+    const path = url.searchParams.has('page')?raw:raw.replace(/^(?:ru|en|es|fr|de)(?:\/|$)/,'');
+    const result = new URL(language?'/'+language+'/':'/',location.origin);
     let title;
     if (Object.hasOwn(sections, path) || /^map\/[a-z0-9-]+$/.test(path)) {
       result.searchParams.set('page', path);

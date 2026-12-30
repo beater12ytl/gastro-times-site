@@ -32,9 +32,9 @@ function priceNote(p){
 const guideCities=new Map(cities.map(c=>[c.key,c])),guidePlaces=new Map(places.map(p=>[p.id,p]));
 const cityOf=k=>guideCities.get(k),find=id=>guidePlaces.get(id);
 const normalize=t=>t.toLowerCase().replace(/ё/g,'е').normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-const noun=n=>GTEN?(n===1?"place":"places"):n%100>=11&&n%100<=14?gtL('мест',"places"):n%10===1?gtL('место',"place"):[2,3,4].includes(n%10)?gtL('места',"places"):gtL('мест',"places");
+const noun=n=>GTEN?(n===1?gtL("место","place"):gtL("места","places")):n%100>=11&&n%100<=14?gtL('мест',"places"):n%10===1?gtL('место',"place"):[2,3,4].includes(n%10)?gtL('места',"places"):gtL('мест',"places");
 const count=n=>`${n.toLocaleString(GTLocale)} ${noun(n)}`;
-const niceDate=s=>GTEN?new Date(s+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):s.split('-').reverse().join('.');
+const niceDate=s=>GTEN?new Date(s+'T12:00:00').toLocaleDateString(GTLocale,{day:'numeric',month:'short',year:'numeric'}):s.split('-').reverse().join('.');
 const storage={
  get(key){try{return new Set(JSON.parse(localStorage.getItem('pv.v1.'+key)||'[]').filter(find))}catch{return new Set()}},
  put(key,set){try{
@@ -64,7 +64,7 @@ const linkURL=(path='',query={},share=false)=>{
  const url=share&&window.GTPhone?new URL('https://gastrotimes.site/'):new URL(rootURL.href);
  const web=(!window.GTPhone||share)&&url.protocol!=='file:';
  const untranslated=GTEN&&isPaperPost(path)&&!Paper.hasEdition(path.slice(6));
- if(web&&GTEN&&!(untranslated&&share))url.pathname+='en/';
+ if(web)url.pathname+=(untranslated&&share?'ru':GTLang)+'/';
  if(web&&isPublicPath(path)&&(!untranslated||share))url.pathname+=(publicVenuePaths.get(path)||path)+'/';
  else if(path)url.searchParams.set('page',path);
  for(let [k,v] of Object.entries({...utm,...query}))if(k!=='page'&&v!==''&&v!=null)url.searchParams.set(k,v);
@@ -82,8 +82,8 @@ function venuePicture(p,lazy=true){
  return '<img draggable="false" class="venue-art" src="'+(window.MEDIA?.[file]||file)+gtL('" alt="Карандашный эскиз · ',"\" alt=\"Pencil sketch · ")+safe(p.name)+'" width="366" height="366" '+(lazy?'loading="lazy"':'')+' decoding="async">';
 }
 const nearButton=(cl='textlink gt-locate')=>btn('geo-start',icon('locate',20)+gtL('Рядом со мной',"Near me"),cl);
-const regionNames=['ru','en'].map(lang=>typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([lang],{type:'region'}):null);
-const regionOf=c=>regionNames[GTEN?1:0]?.of(c.country)||c.country;
+const regionNames=['ru','en','es','de','fr'].map(lang=>typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([lang],{type:'region'}):null);
+const regionOf=c=>regionNames[['ru','en','es','de','fr'].indexOf(GTLang)]?.of(c.country)||c.country;
 const cityIndex=new Map(cities.map(c=>[c.key,normalize([c.key,c.name,c.also,c.aliases,c.country,...regionNames.map(n=>n?.of(c.country)),c.country==='US'?'США USA':c.country==='AE'?'ОАЭ UAE Emirates Эмираты':''].join(' '))]));
 const citySearch=()=>`<div class="gt-city-search"><label>${icon('search',18)}<input class="ym-disable-keys" type="search" autocomplete="off" placeholder="${gtL('Город или страна','City or country')}" aria-label="${gtL('Найти город или страну','Search cities or countries')}"></label><small role="status" hidden>${gtL('Нет такого города или страны','No matching city or country')}</small></div>`;
 const cityTarget=(c,content,cl='')=>link('city/'+c.key,content,cl).replace('<a ','<a data-city-key="'+c.key+'" ');
@@ -185,7 +185,7 @@ function home(){
 function about(){
  return heading(G.title,gtL('О гиде',"About the guide"))+`<div class="article prose">
  ${window.GTPageView?`<p>${gtL('На сайте работает Яндекс Метрика с Вебвизором. Мы используем статистику просмотров, кликов и записи сеансов, чтобы улучшать гид.','We use Yandex Metrica with Session Replay to understand page views, clicks and visits and improve the guide.')} ${ext('https://yandex.ru/support/metrica/'+(GTEN?'en':'ru')+'/general/user-opt-out',gtL('Как отключить сбор статистики','How to opt out'),'textlink')}</p>`:''}
- ${window.GTPhone?'':GTEN?'<a class="textlink" lang="ru" hreflang="ru" href="/about/">О гиде на русском</a>':'<a class="textlink" lang="en" hreflang="en" href="/en/about/">Read about Gastro Times in English</a>'}
+ ${window.GTPhone?'':Object.entries(GTPrefs.names).filter(([code])=>code!==GTLang).map(([code,text])=>'<a class="textlink" lang="'+code+'" hreflang="'+code+'" href="/'+code+'/about/">'+text+'</a>').join(' · ')}
  <p>Gastro Times ${gtL("(«Гастротаймс») — гастрономический гид по ресторанам, кафе и пекарням. Здесь можно выбрать место, узнать, что заказать, и составить маршрут по городу.","is a guide to restaurants, cafés and bakeries. Find a place, decide what to order and plan a route through the city.")}</p>
  <h2>${gtL("Газета Gastro Times","Gastro Times Journal")}</h2><p>${link('paper',gtL('Официальный канал',"Official channel"),'textlink')} ${gtL("можно читать без регистрации. Войдите в профиль, чтобы поставить лайк или оставить комментарий.","is free to read without an account. Sign in to like a post or leave a comment.")}</p>
  <p>${gtL("В гиде","The guide covers")} ${count(places.length)}${gtL(". Мы отбирали их по меню и тому, что они рассказывают о городе. Небольшая пышечная и ресторан с длинным сетом здесь на равных.",". We choose places for their menus and the stories they tell about the city. A tiny doughnut shop gets as much attention as a restaurant with a long tasting menu.")}</p>
