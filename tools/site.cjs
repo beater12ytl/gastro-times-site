@@ -95,7 +95,8 @@ const count=seo.compile(out,(raw,file)=>{
   assert.equal(html.split('<script src="js/metrics.js?v=').length,2,'Expected one Metrika counter in '+file);
   return html;
 },paper);
-require('./landing.cjs')(out);
+// The language selector redirects instantly. Count the destination only when JS is on.
+require('./landing.cjs')(out,counter.match(/<noscript>.*?<\/noscript>/)[0]);
 // Legacy download links in shared messages point to the original archive host.
 // Keep a fixed allow-list. Only existing archived packages can be selected.
 const archives=fs.readdirSync(path.join(root,'downloads')).filter(name=>/^Gastro-Times-\d+\.\d+\.\d+\.apk$/.test(name)&&'downloads/'+name!==apk).map(name=>'/downloads/'+name);
