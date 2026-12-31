@@ -5,7 +5,7 @@ const Gallery=(()=>{
  const control=(name,label,mark,cl='')=>`<button type="button" class="album-control ${cl}" data-photo="${name}" aria-label="${label}" title="${label}">${mark}</button>`;
  const cap=(lo,x,hi)=>Math.max(lo,Math.min(x,hi));
  const domain=url=>new URL(url).hostname.replace(/^www\./,'');
- const photoLink=p=>ext(p.source,(p.photoTitle?`<span title="${safe(p.photoTitle)}" aria-label="${safe(p.photoTitle)}">Wikimedia Commons</span>`:safe(domain(p.source)))+' ↗')+
+ const photoLink=p=>p.read?safe(p.kind):ext(p.source,(p.photoTitle?`<span title="${safe(p.photoTitle)}" aria-label="${safe(p.photoTitle)}">Wikimedia Commons</span>`:safe(domain(p.source)))+' ↗')+
    (p.author?' · '+safe(p.author):'')+(p.licenseUrl?' · '+ext(p.licenseUrl,safe(p.license),'photo-licence'):'');
  // Remote link previews are fetched only after a request from the reader.
  const labels={
@@ -38,14 +38,14 @@ const Gallery=(()=>{
   yandex:gtL('Яндекс Карты','Yandex Maps'),google:gtL('Google Карты','Google Maps'),
   venue:gtL('Сайт заведения','Venue website')
  };
- let dispose;
- function mount(place){
-  const root=$('#venue-photos'),originals=window.PHOTOS[place.id]||[];
+ let dispose,closeShared;
+ function mount(place,shared,index=0){
+  const root=shared?document.createElement('div'):$('#venue-stock'),originals=shared||window.PHOTOS[place.id]||[];
   let photos=originals;
   if(!root)return;
   const online=!originals.length,canLoad=online&&!!place.onlinePhotos&&
     (window.GTPhone?GTPhone.canShowPhotos&&!!window.GTAlbums?.[place.id]:location.protocol!=='file:');
-  const target=window.GTPhotoSource(place);
+  const target=shared?null:window.GTPhotoSource(place);
   if(!target&&online&&!canLoad){root.hidden=true;return}
   const name=providerNames[target?.provider]||target?.provider;
   const source=target?.archive?gtL('Архивные фото','Archive photos'):
@@ -84,10 +84,11 @@ const Gallery=(()=>{
    for(const a of items){a.img.onload=a.img.onerror=null}
    items=[];current=null;started=false;
   }
-  dispose=()=>{
+  const cleanup=()=>{
    alive=false;clearTimeout(closeTimer);events.abort();clearImages();
    if(viewer){viewer.close();viewer.remove()}
   };
+  if(shared){closeShared?.();closeShared=cleanup}else dispose=cleanup;
   async function loadWeb(){
    if(photos.length){open();return}
    const button=$('[data-photo=load]',root),status=$('.photo-load-note',root);
@@ -129,7 +130,9 @@ const Gallery=(()=>{
      timers.add(timer);
      item.img.onload=()=>done(item.img.naturalWidth>24&&item.img.naturalHeight>24);
      item.img.onerror=()=>done(false);
-     item.img.src=window.MEDIA?.[item.p.file]||item.p.file||item.p.src;
+     if(item.p.read){
+      item.p.read().then(src=>{if(alive&&items[item.i]===item)item.img.src=src},()=>done(false));
+     }else item.img.src=window.MEDIA?.[item.p.file]||item.p.file||item.p.src;
     };
     const done=ok=>{
      if(!alive||item.state!=='pending'||items[item.i]!==item)return;
@@ -281,7 +284,7 @@ const Gallery=(()=>{
   function open(item){
    if(!viewer){
     viewer=document.createElement('dialog');
-    viewer.className='album '+(inline?'album-full':'album-sheet');
+    viewer.className='album '+(inline?'album-full':'album-sheet')+(shared?' ym-hide-content ym-disable-clickmap':'');
     viewer.setAttribute('aria-labelledby','album-title');
     viewer.innerHTML=`<div class="album-top">
       <h2 id="album-title">${safe(place.name)}</h2>
@@ -308,6 +311,7 @@ const Gallery=(()=>{
      handle(e)
     });
     on(viewer,'cancel',e=>{e.preventDefault();close()});
+    if(shared)on(viewer,'close',()=>{if(closeShared===cleanup){closeShared=null;cleanup()}});
     on(viewer,'keydown',e=>{
      if(e.altKey||e.ctrlKey||e.metaKey)return;
      const key={'ArrowRight':'next','ArrowLeft':'prev','+':'in','=':'in','-':'out','0':'reset'}[e.key];
@@ -322,7 +326,7 @@ const Gallery=(()=>{
    const initial=current;
    const timer=setTimeout(()=>{
     timers.delete(timer);
-    if(viewer.open&&current===initial&&initial?.state==='pending'&&ready().length)show(ready()[0])
+    if(!shared&&viewer.open&&current===initial&&initial?.state==='pending'&&ready().length)show(ready()[0])
    },1350);
    timers.add(timer);
   }
@@ -355,11 +359,12 @@ const Gallery=(()=>{
     if(viewer?.open)show(item);else open(item);
    }else act(el.dataset.photo);
   }
+  if(shared){load();open(items[index]);return}
   on(root,'click',handle);
   if(!online&&inline)load();
   if(new URLSearchParams(location.search).get('photos')==='open'){
    if(canLoad)loadWeb();else if(!online)open();
   }
  }
- return {mount,destroy(){dispose?.();dispose=null}};
+ return {mount,shared:mount,destroy(){closeShared?.();closeShared=null;dispose?.();dispose=null}};
 })();

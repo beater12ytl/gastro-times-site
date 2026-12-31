@@ -88,6 +88,7 @@ function switchPage(){
 }
 function handleAction(b){
  const v=b.dataset.value,action=b.dataset.action;
+ if(action.startsWith('vp-'))return VenuePhotos.action(b);
  if(action.startsWith('geo-'))return Geo.action(action,v);
  if(['account','auth-login','auth-register','reveal','logout','account-avatar','account-sync'].includes(action))return Account.action(action);
  if(action.startsWith('review-'))return Reviews.action(action,v,b);
@@ -196,6 +197,6 @@ document.addEventListener('change',e=>{
    pool()
  }
 });
-dialog.addEventListener('click',e=>{if(e.target===dialog&&!Account.locked()&&!Reviews.locked()){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()}});
+dialog.addEventListener('click',e=>{if(e.target===dialog&&!Account.locked()&&!Reviews.locked()&&!VenuePhotos.locked()){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()}});
 dialog.addEventListener('close',()=>{if(!dialog.open){clearTimeout(timer);dialog.replaceChildren()}});
 Account.boot().then(()=>render());

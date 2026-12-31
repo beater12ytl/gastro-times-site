@@ -20,7 +20,7 @@ const Reviews=(()=>{
     <div><div class="rv-author"><strong>${byline}</strong>${!personal&&r.mine?gtL('<em>Ваш отзыв</em>',"<em>Your review</em>"):''}<small>${safe(date(r.changed))}</small></div>
     <div class="rv-stars">${stars(r.stars)}${personal?'<small>'+safe(cityOf(place.city).name)+' · '+safe(r.signature)+'</small>':''}</div>
     <p>${safe(r.body)}</p>${r.hidden?gtL('<small>Отзыв скрыт модератором</small>',"<small>A moderator has hidden this review</small>"):''}
-    ${actions?'<div class="rv-actions">'+actions+'</div>':''}</div></article>`;
+    ${VenuePhotos.review(r)}${actions?'<div class="rv-actions">'+actions+'</div>':''}</div></article>`;
  }
  function prompt(s){
    if(s.personal||s.own)return '';
@@ -39,6 +39,7 @@ const Reviews=(()=>{
      ${s.own?record(s.own,false):''}${s.items.map(r=>record(r,s.personal)).join('')}
      ${!s.own&&!s.items.length?empty:''}
      ${s.items.length<n?btn('review-more',gtL('Показать ещё',"Show more"),'btn'):''}`;
+   VenuePhotos.observe(s.root);
  }
  async function load(s,more=false){
    if(!s||s.wait)return;
@@ -48,8 +49,10 @@ const Reviews=(()=>{
     if(!cloud)throw Error(gtL('Для отзывов откройте сайт Gastro Times по HTTPS.',"To read reviews, open Gastro Times over HTTPS."));
     const data=await cloud.request('reviews',{op:s.personal?'mine':'list',venue:s.id,offset});
     if(s!==active)return;
+    for(const r of [data.own,...data.items])if(r)r.photos=data.attachments?.[r.id]||[];
     s.own=data.own;s.total=data.total;s.average=data.average;s.loaded=true;
     s.items=more?[...s.items,...data.items.filter(r=>!s.items.some(item=>r.id===item.id))]:data.items;
+    if(!more&&!s.personal)VenuePhotos.album(s,data);
     draw(s);
    }catch(e){
     if(s!==active||!s.root.isConnected)return;
@@ -60,14 +63,15 @@ const Reviews=(()=>{
  function mount(){
    const root=$('.gt-reviews',main);
    active=null;
+   VenuePhotos.mount();
    if(!root)return;
    const id=root.dataset.place;
    active={root,id,personal:!id,items:[],loaded:false,logged:Account.logged()};
    load(active);
    if(id&&active.logged&&cloud){
      const target=active;
-     cloud.request('paper',{op:'status'}).then(status=>{
-       if(target===active&&status.owner){target.moderator=true;draw(target)}
+     cloud.request('reviews',{op:'photoStatus'}).then(status=>{
+       if(target===active&&status.owner){target.moderator=true;VenuePhotos.moderator();draw(target)}
      }).catch(()=>{});
    }
  }
@@ -93,6 +97,7 @@ const Reviews=(()=>{
    <button type="submit" class="btn primary">${r?gtL('Сохранить изменения',"Save changes"):gtL('Опубликовать',"Post")}</button>
    </form>`,'gt-review-dialog');
    const form=$('#gt-review-form',dialog),scale=$('.rv-scale',form);
+   VenuePhotos.attach(form,r?.photos||[]);
    const display=n=>{
     for(const input of $$('input',scale))input.parentElement.classList.toggle('gold',+input.value<=n);
     $('.rv-caption',form).textContent=starLabels[n];
@@ -129,7 +134,9 @@ const Reviews=(()=>{
    const stars=Number(form.elements.stars.value);
    if(!stars){error.textContent=gtL('Выберите оценку от 1 до 5.',"Choose a rating from 1 to 5.");return}
    if(!been.has(form.dataset.id)){error.textContent=gtL('Отметьте посещение перед публикацией.',"Mark your visit before posting.");return}
-   await send({op:'save',venue:form.dataset.id,body,stars},gtL('Отзыв опубликован',"Review posted"),form);
+   const attached=VenuePhotos.selection(form);
+   if(!attached)return;
+   await send({op:'save',venue:form.dataset.id,body,stars,...attached},gtL('Отзыв опубликован',"Review posted"),form);
  }
  function action(k,id){
    if(busy||!active)return;
@@ -141,7 +148,7 @@ const Reviews=(()=>{
    if(active.moderator&&!r.mine&&k==='review-moderate'){
      return popup(`<div class="eyebrow">${gtL("Модерация ·","Moderation ·")} ${safe(find(r.venue).name)}</div>
        <h2>${gtL("Удалить отзыв?","Delete review?")}</h2><p>${safe(r.signature)} · ${safe(r.body)}</p>
-       <p>${gtL("Текст и оценка исчезнут у всех читателей. Отменить удаление нельзя.","This removes the text and rating for everyone. You cannot undo this.")}</p>
+       <p>${gtL("Текст, оценка и прикреплённые фото исчезнут у всех читателей. Отменить удаление нельзя.","This removes the text, rating and attached photos for everyone. You cannot undo this.")}</p>
        <div class="row">${btn('review-remove',gtL('Удалить',"Delete"),'btn primary',r.id)}${btn('close',gtL('Отмена',"Cancel"),'btn')}</div>
        <p role="alert" class="gt-error"></p>`,'gt-review-dialog');
    }
@@ -152,7 +159,7 @@ const Reviews=(()=>{
    const del=k==='review-delete'&&r.mine;
    if(!del&&k!=='review-report')return;
    popup(`<div class="eyebrow">${safe(find(r.venue).name)}</div><h2>${del?gtL('Удалить отзыв?',"Delete review?"):gtL('Пожаловаться на отзыв?',"Report review?")}</h2>
-   <p>${del?gtL('Ваш текст и оценка исчезнут из карточки заведения. Отметка о посещении останется.',"Your text and rating will disappear from the venue page. Your visit will remain in your passport."):gtL('Отправим отзыв на проверку владельцу гида.',"The guide’s owner will review this report.")}</p>
+   <p>${del?gtL('Текст, оценка и прикреплённые фото исчезнут из карточки заведения. Отметка о посещении останется.',"Your text, rating and attached photos will disappear from the venue page. Your visit will remain in your passport."):gtL('Отправим отзыв на проверку владельцу гида.',"The guide’s owner will review this report.")}</p>
    <div class="row">${btn(del?'review-confirm':'review-flag',del?gtL('Удалить',"Delete"):gtL('Отправить жалобу',"Send report"),'btn primary',r.id)}${btn('close',gtL('Отмена',"Cancel"),'btn')}</div><p role="alert" class="gt-error"></p>`,'gt-review-dialog');
  }
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});

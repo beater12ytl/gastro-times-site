@@ -118,7 +118,7 @@ const Account=(()=>{
    form.reset();
    if(dialog.open)dialog.close();
    if(current.startsWith('place/')){
-    header();updateBadges();Reviews.mount();
+    header();updateBadges();Reviews.mount();VenuePhotos.afterLogin();
    }else if(current==='profile'||current==='paper'||isPaperPost(current))render();else navigate('profile');
    if(warning)toast(warning);
   }catch(e){error.textContent=e.message;go.textContent=label}
@@ -137,7 +137,8 @@ const Account=(()=>{
     (cloud?btn('account-sync',icon('renew',19),'ico','',gtL('Обновить профиль',"Refresh profile")):'')+btn('logout',icon('leave',19)+gtL('Выйти',"Sign out"),'textlink')+'</div></div>'+
     gtL('<div class="gt-tabs" role="navigation" aria-label="Мои места">',"<div class=\"gt-tabs\" role=\"navigation\" aria-label=\"My places\">")+tab('saved',gtL('Избранное',"Favourites"),'heart',saved.size)+tab('been',gtL('Посещённые',"Visited"),'visit',been.size)+
     tab('reviews',gtL('Мои отзывы',"My reviews"),'review')+tab('awards',gtL('Достижения',"Achievements"),'award',stats.earned.length)+
-    link('passport',icon('passport',18)+gtL('Мой паспорт',"My passport"),'textlink')+'</div></section>';
+    link('passport',icon('passport',18)+gtL('Мой паспорт',"My passport"),'textlink')+'</div></section>'+
+    (cloud&&!forceSaved?'<div id="vp-inbox" hidden></div>':'');
   if(key==='awards')return intro+Awards.list(stats);
   if(key==='reviews')return intro+Reviews.container();
   const empty='<section class="empty gt-empty">'+picture(visits?10:'cafe')+'<h2>'+(visits?gtL('Пока нет посещений',"No visits yet"):gtL('Пока нет избранных мест',"No favourites yet"))+'</h2><p>'+
@@ -151,7 +152,7 @@ const Account=(()=>{
    (saved.size?cards([...saved].reverse().map(find)):'<div class="empty">'+picture(10)+gtL('<h2>Пока здесь пусто</h2><p>Нажмите на сердечко в карточке, чтобы сохранить место.</p>',"<h2>Nothing here yet</h2><p>Tap the heart on a place card to save it.</p>")+link('catalog',gtL('Смотреть все места',"See all places"),'btn primary')+'</div>');
  }
  function banner(){
-  if(cloud)return gtL('После входа избранное и посещения синхронизируются на ваших устройствах. Профиль, аватарка и отметки шифруются в браузере и хранятся в Supabase. Когда вы публикуете отзыв, все читатели видят ваш логин, оценку и текст. Аватарка остаётся в профиле. Пароль остаётся на устройстве. После закрытия вкладки может потребоваться повторный вход. Гостевые отметки остаются в текущем браузере.',"When you sign in, your favourites and visits sync across devices. Your profile, picture and activity are encrypted in your browser and stored in Supabase. When you post a review, readers can see your username, rating and review. Your profile picture stays in your profile. Your password stays on this device. You may need to sign in again after closing the tab. Guest activity stays in this browser.");
+  if(cloud)return gtL('После входа избранное и посещения синхронизируются на ваших устройствах. Профиль, аватарка и отметки шифруются в браузере и хранятся в Supabase. В отзыве читатели видят ваш логин, оценку, текст и прикреплённые фото. Фото также появляются в галерее заведения. Аватарка остаётся в профиле. Пароль остаётся на устройстве. После закрытия вкладки может потребоваться повторный вход. Гостевые отметки остаются в текущем браузере.',"When you sign in, your favourites and visits sync across devices. Your profile, picture and activity are encrypted in your browser and stored in Supabase. Your username, rating, review and attached photos are public. Photos also appear in the venue gallery. Your profile picture stays in your profile. Your password stays on this device. You may need to sign in again after closing the tab. Guest activity stays in this browser.");
   return online?gtL('Войдите в аккаунт, чтобы видеть свои отметки на других устройствах. Без входа они остаются в текущем браузере.',"Sign in to see your saved places on other devices. Guest activity stays in this browser."):
    gtL('В этой версии профили и гостевые отметки хранятся в текущем браузере. При очистке данных сайта они исчезнут.',"This version stores profiles and guest activity in this browser. Clearing site data removes them.");
  }

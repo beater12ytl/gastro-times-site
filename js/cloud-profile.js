@@ -42,7 +42,7 @@ window.GTCloud = (() => {
   }
   async function rpc(p,method='gt_profile'){
     const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),p.op==='read'?9000:20000);
+    const timer=setTimeout(()=>controller.abort(),p.photos?.length?50000:p.op==='read'?9000:20000);
     try {
       const res=await fetch(endpoint+method,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',
         referrerPolicy:'no-referrer',signal:controller.signal,
@@ -52,6 +52,7 @@ window.GTCloud = (() => {
       if(!data || typeof data!=='object') throw new Error();
       if(data.error){
         if(data.error==='expired') forget();
+        if(method==='gt_reviews'&&data.error.startsWith('photo'))fail(400,VenuePhotos.message(data.error));
         fail(...(errors[data.error]||errors.invalid));
       }
       return data;
@@ -138,6 +139,10 @@ window.GTCloud = (() => {
   }
   async function reviews(s,body) {
     const {op,venue}=body;
+    if(['photoRead','photoAlbum','photoStatus','photoSubmit','photoQueue','photoApprove','photoRemove'].includes(op)){
+      if(!s&&!['photoRead','photoAlbum'].includes(op))expired();
+      return rpc({...body,token:s?.token},'gt_reviews');
+    }
     if(op==='list'||op==='mine'){
       if(op==='mine'&&!s)expired();
       return rpc({op,venue,offset:body.offset||0,token:s?.token},'gt_reviews');
@@ -151,6 +156,7 @@ window.GTCloud = (() => {
       if(!profile.been.includes(venue))fail(...errors.visit);
       q.receipt=await receipt(await signingKey(profile),venue);
       q.body=body.body;q.stars=body.stars;q.author=profile.user.login;
+      if(body.photos){q.photos=body.photos;q.rights=body.rights}
     }else if(op==='report')q.id=body.id;
     else if(op!=='delete') fail(...errors.invalid);
     return rpc(q,'gt_reviews');
@@ -222,5 +228,7 @@ window.GTCloud = (() => {
     if(!s)expired();
     return uploadPaperMedia(file,s.token);
   }
-  return Object.freeze({request,upload});
+  // Reading images does not mutate the encrypted profile or block its write queue.
+  const photo=id=>reviews(currentSession(),{op:'photoRead',id});
+  return Object.freeze({request,upload,photo});
 })();

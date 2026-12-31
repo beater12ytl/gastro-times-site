@@ -305,7 +305,7 @@ function detail(p){
  ${p.phone&&/^\+[1-9]\d{6,14}$/.test(p.phone)?'<a class="textlink" href="tel:'+p.phone+'">'+p.phone+'</a>':''}
  <div class="row">${saveBtn(p,true)}${btn('visit',icon('visit')+gtL('<span>Уже был здесь</span>',"<span>I’ve been here</span>"),'btn',p.id)}${btn('share',icon('share'),'ico','place/'+p.id,gtL('Поделиться',"Share"))}</div></div>
  <figure>${venuePicture(p,false)}<figcaption>${gtL("Карандашный эскиз ·","Pencil sketch ·")} Gastro Times</figcaption></figure>
- <div id="venue-photos"></div>
+ <div id="venue-photos"><div id="venue-stock"></div>${VenuePhotos.section(p)}</div>
  <div class="article"><p class="lead">${safe(p.review)}</p>${GTVenueInfo.html(p,GTLang)}
  <dl>${[[gtL('Зачем идти',"Why go"),p.menuTip?p.dish:p.reason],[p.menuTip?gtL('Как выбрать','Choosing a dish'):gtL('Что попробовать',"What to try"),p.dish],[gtL('Когда идти',"When to go"),p.occasions.map(n=>occasions[n]).join(' · ')],[gtL('Особенности',"Features"),p.features.join(' · ')]].filter(([k,v])=>k===gtL('Зачем идти',"Why go")?normalize(v)!==normalize(p.dish):!city.world||p.menuTip||k!==gtL('Что попробовать','What to try')).map(([k,v])=>`<dt>${k}</dt><dd>${safe(v)}</dd>`).join('')}</dl>
  ${p.uncertain?`<p class="aside">${safe(p.uncertain)}</p>`:''}
