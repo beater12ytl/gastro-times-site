@@ -20,6 +20,11 @@ module.exports=function localizedArticles(lang, news, editions) {
    }
    const e=editions[p.id];
    if(!e||e.changed!==p.changed)continue;
+   const attached=p.translations?.[lang];
+   if(attached?.changed===p.changed&&attached.captions.length===p.media.length){
+     out[p.id]=attached;
+     continue;
+   }
    const pending=scheduled[fingerprint(p.id,e)]?.[lang];
    if(pending&&pending.captions.length===p.media.length)out[p.id]={...pending,changed:p.changed};
  }

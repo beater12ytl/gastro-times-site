@@ -56,22 +56,8 @@ function publishedPaper(){
       localized[lang][post.id]={title,changed,paragraphs,captions};
     }
   }
-  // Bind editorial snippets to the same public revision as the article.
-  const curated=require('./paper-search.json'),search={};
-  for(const {id,changed} of news){
-    articleLangs[id]=locales.filter(l=>l==='ru'||localized[l][id]);
-    const entry=curated[id];
-    if(!entry||entry.changed!==changed)continue;
-    search[id]={changed};
-    for(const lang of articleLangs[id]){
-      if(!entry[lang])continue;
-      const {title,description}=entry[lang];
-      assert(typeof title==='string'&&title.trim()&&title.length<=70&&
-        typeof description==='string'&&description.trim()&&description.length<=167&&
-        !/…$/.test(description),'Invalid Journal snippet for '+lang+' '+id);
-      search[id][lang]={title,description};
-    }
-  }
+  for(const {id} of news)articleLangs[id]=locales.filter(l=>l==='ru'||localized[l][id]);
+  const search=require('./paper-search.cjs').generate(news,localized,articleLangs);
   const client="'use strict';\n(()=>{const editions="+safeJSON(localized)+";\n"+
     "window.GTPaperEnglish=editions.en;\n"+
     "window.GTPaperLanguages="+safeJSON(articleLangs)+";\n"+

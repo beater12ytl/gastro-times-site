@@ -69,6 +69,23 @@ async function main(mode,request=fetch){
       assert(typeof e.title==='string'&&e.title.trim()&&Array.isArray(e.paragraphs)&&e.paragraphs.length);
       assert([...e.captions,...e.paragraphs].every(v=>typeof v==='string'&&v.trim()));
       post.edition={title:e.title,changed:e.changed,captions:e.captions,paragraphs:e.paragraphs};
+      // Only carry reviewed metadata associated with this exact public revision.
+      if(e.search){
+        for(const lang of ['ru','en','es','de','fr']){
+          const item=e.search[lang];
+          if(item)(post.search??={changed:post.changed})[lang]={title:item.title,description:item.description};
+        }
+      }
+      // A scheduled edition may carry all its translations. The public RPC
+      // releases them with the original only while that revision still matches.
+      for(const lang of ['es','de','fr']){
+        const t=e.translations?.[lang];
+        if(!t)continue;
+        assert(typeof t.title==='string'&&t.title.trim()&&Array.isArray(t.paragraphs)&&t.paragraphs.length&&
+          Array.isArray(t.captions)&&t.captions.length===post.media.length&&
+          [...t.captions,...t.paragraphs].every(v=>typeof v==='string'&&v.trim()),'Invalid translation '+lang+' '+post.id);
+        (post.translations??={})[lang]={title:t.title,paragraphs:t.paragraphs,captions:t.captions,changed:post.changed};
+      }
     }
     fs.writeFileSync(file,JSON.stringify(items));
     fs.writeFileSync(file+'.revision',id);
