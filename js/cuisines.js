@@ -6,6 +6,14 @@
   else window.GTCuisines=factory(window.GUIDE.cities,window.PLACES,window.GTEnglish.places,window.GTLang);
 })(function cuisineGuide(cities,places,english,lang){
   const t=(ru,en,es,de,fr)=>({ru,en,es,de,fr})[lang];
+  const copy=typeof module==='object'&&module.exports?require('./guide-copy.js'):window.GTGuideCopy;
+  const citiesByName=new Map(),chains=new Set();
+  for(const p of places){
+    const name=english[p.id]?.name;
+    if(!name)continue;
+    if(citiesByName.has(name)&&citiesByName.get(name)!==p.city)chains.add(name);
+    citiesByName.set(name,p.city);
+  }
   const label=t('По кухне','Browse by cuisine','Por tipo de cocina','Nach Küche','Par cuisine');
   const home=t('Главная','Home','Inicio','Startseite','Accueil');
   const pageLabel=t('Страница','Page','Página','Seite','Page');
@@ -79,24 +87,10 @@
       const slice=items.slice(start,items.length-start<=26?items.length:start+24);
       const n=group.pages.length+1,key=n===1?path:path+'/'+n;
       const title=name+(n>1?' · '+pageLabel+' '+n:'');
-      const sorted=slice.slice().sort((a,b)=>a.priceLevel-b.priceLevel||(a.price||0)-(b.price||0));
-      const low=sorted[0],high=sorted.reverse().find(p=>p.name!==low.name)||low;
-      const join=t(' и ',' and ',' y ',' und ',' et ');
-      const picks=low.name+join+high.name;
-      const short=t('В подборке — ','The selection includes ','La selección incluye ','Mit dabei sind ','Parmi nos adresses, ')+picks+'.';
-      const intro=format=>{
-        const cost=p=>lang==='de'?format(p):format(p).toLocaleLowerCase(lang);
-        if(low===high||cost(low)===cost(high)){
-          return short+' '+t('В карточках — адреса, цены и советы по выбору блюд.',
-            'Check addresses, prices and tips on what to order.',
-            'Consulta direcciones, precios y sugerencias para pedir.',
-            'Hier findest du Adressen, Preise und Tipps zur Speisekarte.',
-            'Retrouvez les adresses, les prix et les conseils pour choisir un plat.');
-        }
-        const sample=p=>p.name+' ('+cost(p)+')';
-        return t('Сравните цены в ','Compare local prices at ','Compara los precios de ','Vergleiche die Preise von ','Comparez les prix de ')+sample(low)+join+sample(high)+'.';
-      };
-      const page={path:key,title,intro,short,items:slice,group,start,n};
+      const shared={english,topic,chains};
+      const intro=format=>copy.cuisine(key,title,slice,lang,format,false,shared);
+      const summary=format=>copy.cuisine(key,title,slice,lang,format,true,shared);
+      const page={path:key,title,intro,summary,items:slice,group,start,n};
       pages.set(key,page);group.pages.push(page);
       start+=slice.length;
     }

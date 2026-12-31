@@ -5,6 +5,7 @@
   else window.GTSeo=factory(window.GUIDE,window.PLACES,window.EDITORIAL,window.PHOTOS,window.GT_CLOUD?.base,
     window.GTLang||window.GTPrefs?.lang||window.GTEN===true,window.GTPaperLocalized||window.GTPaperEnglish,window.GTPaperLanguages,window.GTCuisines);
 })(function createGuideSeo(guide,places,editorial,photos,cloudBase,language='ru',editions={},articleLangs={},cuisines){
+  const copy=typeof module==='object'&&module.exports?require('./guide-copy.js'):window.GTGuideCopy;
   const venueInfo=typeof module==='object'&&module.exports?require('./venue-info.js'):window.GTVenueInfo;
   const cityIntro=typeof module==='object'&&module.exports?require('./city-intro.js'):window.GTCityIntro;
   const codes=['ru','en','es','de','fr'],lang=language===true?'en':codes.includes(language)?language:'ru';
@@ -24,22 +25,7 @@
   }
   const routeById=new Map(routes.map(r=>[r.id,r]));
   const collections=new Map(selections.map(s=>[s.id,s]));
-  const numbers=new Intl.NumberFormat(locale,{useGrouping:'always'});
-  const number=n=>numbers.format(n);
-  const tiers=t(['','Недорого','Средние цены','Выше среднего','Дорого'],['','Inexpensive','Moderate','Above average','Expensive'],
-    ['','Económico','Precio medio','Por encima de la media','Caro'],
-    ['','Günstig','Mittlere Preislage','Gehobene Preislage','Teuer'],
-    ['','Bon marché','Prix moyens','Au-dessus de la moyenne','Cher']);
-  const tier=p=>tiers[p.priceLevel]||'';
-  function price(p){
-    let label=tier(p);
-    if(!p.price)return label;
-    const [lo,hi]=p.priceBand||[p.price,0];
-    const v=!lo?t('до ','up to ','hasta ','bis ','jusqu’à ')+number(hi):hi===-1?t('от ','from ','desde ','ab ','à partir de ')+number(lo):hi?number(lo)+'–'+number(hi):number(lo);
-    const unit=({set:t('сет','set menu','menú','Menü','menu'),hour:t('за час','per hour','por hora','pro Stunde','par heure'),
-      ticket:t('программа','ticket','entrada','Eintritt','entrée'),dish:t('блюдо','dish','plato','Gericht','plat')})[p.priceKind];
-    return label+' · '+(unit?unit+' ':p.estimate?t('оценка ','estimate ','aprox. ','ca. ','env. '):hi?'':'≈ ')+v+' ₽';
-  }
+  const {price,number}=copy.pricing(lang);
   const plural=(n,one,few,many)=>n%100>=11&&n%100<=14?many:n%10===1?one:n%10>=2&&n%10<=4?few:many;
   const count=n=>number(n)+' '+t(plural(n,'место','места','мест'),n===1?'place':'places',n===1?'local':'locales',n===1?'Lokal':'Lokale',n===1?'adresse':'adresses');
   const cityCount=number(cities.length)+' '+t(plural(cities.length,'городе','городах','городах'),cities.length===1?'city':'cities',
@@ -222,8 +208,7 @@
       type='CollectionPage';
       const {items,group,n}=listing;
       name=title=listing.title;
-      description=listing.title+'. '+listing.intro(price);
-      if(description.length>167)description=listing.title+'. '+listing.short;
+      description=listing.summary(price);
       cityCrumb(cityByKey.get(key));
       if(n>1)crumbs.push([group.path,group.subject]);
       image='assets/venues/'+items[0].id+'.webp';alt=items[0].name+' · '+group.name;
@@ -236,7 +221,7 @@
       title=t(`Где поесть ${cityIn(c)} — рестораны и кафе`,`Where to eat ${cityIn(c)} — restaurants and cafés`,
         `Dónde comer ${cityIn(c)} — restaurantes y cafeterías`,`Essen gehen ${cityIn(c)} — Restaurants und Cafés`,`Où manger ${cityIn(c)} — restaurants et cafés`);
       const list=places.filter(p=>p.city===key),{picks,special}=cityIntro.select(c,list,lang);
-      description=special?.text||count(list.length)+t(' ',' to eat ',' para comer ',' ',' ')+cityIn(c)+'. '+c.text;
+      description=copy.city(c,count(list.length),special,lang);
       if(picks.length)entity={'@type':'ItemList','@id':urlHere+'#recommendations',numberOfItems:picks.length,
         itemListElement:picks.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.name,url:url('place/'+p.id)}))};
       art(c);
@@ -276,7 +261,9 @@
       name=categories[key];
       const list=places.filter(p=>p.cat===Number(key));
       title=localTitles[key]||name;
-      description=count(list.length)+t(' в подборке. ',' in this collection. ',' en esta selección. ',' in dieser Auswahl. ',' dans cette sélection. ')+(guide.categoryIntro?.[key]||name+' · '+brand+'.');
+      const intro=guide.categoryIntro?.[key]||name+' · '+brand+'.';
+      const countLine=count(list.length)+t(' в подборке. ',' in this collection. ',' en esta selección. ',' in dieser Auswahl. ',' dans cette sélection. ');
+      description=countLine.length+intro.length<=167?countLine+intro:intro;
       crumbs.push(['catalog',t('Все места','All places','Todos los locales','Alle Lokale','Toutes les adresses')]);
       if(list[0]){image='assets/venues/'+list[0].id+'.webp';alt=t('Карандашный рисунок · ','Pencil sketch · ','Dibujo a lápiz · ','Bleistiftzeichnung · ','Dessin au crayon · ')+list[0].name}
     }else if(path==='collections'){
@@ -291,8 +278,8 @@
       type='CollectionPage';
       const s=collections.get(key);
       name=s.title;
-      title=foreign?s.title:({editors:'Выбор редакции — где поесть в поездке',travel:'Рестораны и кафе, ради которых стоит путешествовать'})[key]||s.title;
-      description=s.text+t(' В подборке ',' Explore ',' Explora ',' Entdecke ',' Découvrez ')+count(inCollection(key).length)+t(' с адресами, фотографиями и заметками о блюдах.',' with addresses, photos and tasting notes.',' con direcciones, fotos y platos recomendados.',' mit Adressen, Fotos und Tipps zur Speisekarte.',' avec photos, itinéraires et conseils pour commander.');
+      title=s.searchTitle||s.title;
+      description=s.searchDescription||s.text;
       crumbs.push(['collections',t('Подборки редакции','Editors’ collections','Selecciones de la redacción','Auswahl der Redaktion','Sélections de la rédaction')]);
       image='assets/'+s.art+'.webp';alt=s.title;
     }else if(kind==='routes'&&cityByKey.has(key)){
@@ -301,12 +288,7 @@
       name=t('Гастрономические маршруты ','Food walks ','Rutas gastronómicas ','Kulinarische Spaziergänge ','Balades gourmandes ')+cityIn(c);
       title=name;
       const trips=routes.filter(r=>r.city===key);
-      const landmarks=trips.map(r=>r.title).join(', ');
-      description=t(`Прогулки ${cityIn(c)} с остановками на обед, кофе и десерт. На пути — ${landmarks}. Карты, расстояния и время пешком.`,
-        `Food walks ${cityIn(c)} with stops for lunch, coffee and dessert. Discover ${landmarks}. Maps, distances and walking times.`,
-        `Rutas gastronómicas ${cityIn(c)} con paradas para comer, tomar café y probar un postre. Descubre ${landmarks}. Mapas, distancias y tiempos a pie.`,
-        `Kulinarische Spaziergänge ${cityIn(c)} mit Pausen für Mittagessen, Kaffee und Kuchen. Unterwegs siehst du ${landmarks}. Mit Karten, Entfernungen und Gehzeiten.`,
-        `Balades gourmandes ${cityIn(c)} avec des pauses pour le déjeuner, le café et le dessert. Découvrez ${landmarks}. Cartes, distances et temps de marche.`);
+      description=copy.walks(c,trips,lang);
       crumbs.push(['routes',t('Маршруты','Routes','Rutas','Routen','Itinéraires')]);art(c);
     }else if(kind==='route'&&routeById.has(key)){
       const r=routeById.get(key),c=cityByKey.get(r.city),plan=walk(r);
@@ -316,11 +298,7 @@
         const label=t('Маршрут','Walk','Ruta','Route','Balade');
         title=label+' · '+r.title+', '+c.name;
       }
-      description=t(`${c.name} · ${r.title}. От «${plan.stops[0].name}» до «${plan.stops[2].name}» пешком ${plan.distance}, около ${plan.minutes} мин. ${r.text}`,
-        `${r.title}, ${c.name}. Walk ${plan.distance} from ${plan.stops[0].name} to ${plan.stops[2].name} in about ${plan.minutes} minutes. ${r.text}`,
-        `${r.title}, ${c.name}. Camina ${plan.distance} desde ${plan.stops[0].name} hasta ${plan.stops[2].name} en unos ${plan.minutes} minutos. ${r.text}`,
-        `${r.title}, ${c.name}. Von ${plan.stops[0].name} bis ${plan.stops[2].name} sind es ${plan.distance}, etwa ${plan.minutes} Minuten zu Fuß. ${r.text}`,
-        `${r.title}, ${c.name}. De ${plan.stops[0].name} à ${plan.stops[2].name}, comptez environ ${plan.minutes} minutes à pied pour ${plan.distance}. ${r.text}`);
+      description=copy.route(r,c,plan,lang);
       crumbs.push(['routes',t('Маршруты','Routes','Rutas','Routen','Itinéraires')],['routes/'+c.key,c.name]);art(c);
       entity={'@type':'ItemList','@id':urlHere+'#stops',name:r.title,numberOfItems:plan.stops.length,
         itemListElement:plan.stops.map((p,i)=>({'@type':'ListItem',position:i+1,name:p.name,

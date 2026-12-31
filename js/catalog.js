@@ -113,10 +113,11 @@ function cuisineLinks(city,listing){
  return groups?.length?'<section class="section"><div class="section-head"><h2>'+safe(GTCuisines.label)+'</h2><i></i></div><nav class="row">'+
    groups.map(g=>link(g.path,safe(g.cuisine)+' · '+g.items.length,'textlink')).join('')+'</nav></section>':'';
 }
+const guidePrice=GTGuideCopy.pricing(GTLang).price;
 function cuisineTitle(city,listing){
  return '<nav class="crumbs">'+link('',GTCuisines.home)+' / '+link('city/'+city.key,safe(city.name))+
    (listing.n>1?' / '+link(listing.group.path,safe(listing.group.subject)):'')+'</nav>'+
-   heading(count(listing.group.items.length),safe(listing.title),safe(listing.intro(bill)));
+   heading(count(listing.group.items.length),safe(listing.title),safe(listing.intro(guidePrice)));
 }
 function catPage(city,category,isMap){
  const c=cityOf(city),listing=GTCuisines.pages.get(current);
@@ -128,7 +129,7 @@ function catPage(city,category,isMap){
  const cuisineOptions=facetOptions(set,'cuisine',f),tagOptions=facetOptions(set,'tag',f);
  if(f.toString()!==before)history.replaceState(history.state,'',linkURL(current,Object.fromEntries(f)));
  const expanded=['budget','tag','mood','city'].some(k=>f.get(k))||!listing&&f.get('cuisine')||cat;
- return `${listing?'<section data-cuisine-title>'+cuisineTitle(c,listing)+'</section>':c&&!isMap?`<section class="city-cover">${heading(count(set.length)+gtL(' в гиде'," in the guide"),c.name,c.text, '')}${picture(c.art,'',gtL('Городской набросок',"City sketch"),false)}</section>`:heading(isMap?gtL('Карта',"Map"):category?gtL('Категория',"Category"):G.title,isMap?c.name:category?categories[category]:gtL('Все места',"All places"),category&&!isMap?safe(G.categoryIntro?.[category]||''):'')}
+ return `${listing?'<section data-cuisine-title>'+cuisineTitle(c,listing)+'</section>':c&&!isMap?`<section class="city-cover">${heading(count(set.length)+gtL(' в гиде'," in the guide"),safe(c.name),safe(c.text), '')}${picture(c.art,'',gtL('Городской набросок',"City sketch"),false)}</section>`:heading(isMap?gtL('Карта',"Map"):category?gtL('Категория',"Category"):G.title,isMap?c.name:category?categories[category]:gtL('Все места',"All places"),category&&!isMap?safe(G.categoryIntro?.[category]||''):'')}
  <div class="citytools">${isMap||city?cityTabs(isMap?'map':'city',city,isMap?false:'catalog'):'<span></span>'}
  <div class="row">${nearButton()}${city?link('routes/'+city,icon('route',19)+gtL('Маршруты',"Routes"),'textlink'):''}${btn('roll',icon('random',19)+gtL('Куда пойдём?',"Where shall we go?"),'textlink')}${shareBtn(current)}</div></div>
  ${city==='sochi'?gtL('<nav class="coast ym-hide-content" aria-label="Районы Сочи">',"<nav class=\"coast ym-hide-content\" aria-label=\"Sochi areas\">")+[['',gtL('Все места',"All places")],['coast',gtL('Побережье',"Coast")],['mountain',gtL('Красная Поляна',"Krasnaya Polyana")]].map(([area,title])=>link(current,title,(f.get('area')||'')===area?'on':'',{...Object.fromEntries(f),page:undefined,area})).join('')+'</nav>':''}
@@ -260,8 +261,10 @@ function routesPage(key,r){
  <div class="walk-map-column"><div id="walk-map"></div>
  <p class="hint">${gtL('Время указано без остановок. Входы и переходы на месте могут отличаться. Перед выходом проверьте часы работы и путь в навигаторе.','Walking time excludes stops. Entrances and crossings can vary. Check opening hours and navigation before setting off.')}</p>
  ${link('routes/'+c.key,gtL('Все маршруты города','All walks in this city'),'textlink')}</div></section>`;
- return heading(label,c.name,gtL('Две остановки за столом и прогулка между ними. Время указано только на дорогу. Нажмите на название, чтобы посмотреть путь на карте.','Two food stops with a walk in between. Times cover walking only. Select a walk to see the map.'))+
- cityTabs('routes',key)+`<div class="itineraries">${routes.filter(v=>v.city===key).map(v=>routeDetail(v)).join('')}</div>
+ const walks=routes.filter(v=>v.city===key);
+ return heading(label,safe(c.name),safe(GTGuideCopy.walks(c,walks,GTLang)))+
+ cityTabs('routes',key)+'<p class="hint">'+gtL('Две остановки за столом и прогулка между ними. Время указано только на дорогу. Нажмите на название, чтобы посмотреть путь на карте.','Two food stops with a walk in between. Times cover walking only. Select a walk to see the map.')+'</p>'+
+ `<div class="itineraries">${walks.map(v=>routeDetail(v)).join('')}</div>
  <p class="hint walk-credit">${gtL('Проверьте часы работы перед выходом. Пешеходные пути построены по данным','Check opening hours before setting off. Walking paths use data from')} ${ext('https://www.openstreetmap.org/copyright','© OpenStreetMap contributors','textlink')}.</p>`;
 }
 function mountWalk(r){
@@ -282,8 +285,9 @@ function passport(){
  (been.size?gtL('<h2>Мои отметки</h2>',"<h2>My visits</h2>")+cards([...been].reverse().map(find)):'')
 }
 function collectionPage(s){
- const items=selection(s.id),key=params.get('city');
- return heading(gtL('Подборка редакции',"Editors’ pick"),s.title,s.text,shareBtn(current))+
+ const key=params.get('city'),items=selection(s.id).filter(p=>!key||p.city===key);
+ const intro=key?GTGuideCopy.cuisine(s.id+'/'+key,'',items,GTLang,guidePrice):s.text;
+ return heading(gtL('Подборка редакции',"Editors’ pick"),safe(s.title),safe(intro),shareBtn(current))+
  cityTabs(current,key,current,true)+
- (items.some(p=>!key||p.city===key)?cards(items.filter(p=>!key||p.city===key)):gtL('<p class="empty">В этом городе пока нет мест из подборки. ',"<p class=\"empty\">This collection has no places in this city yet. ")+link('city/'+key,gtL('Посмотреть весь город',"See all places in the city"),'textlink')+'</p>')
+ (items.length?cards(items):gtL('<p class="empty">В этом городе пока нет мест из подборки. ',"<p class=\"empty\">This collection has no places in this city yet. ")+link('city/'+key,gtL('Посмотреть весь город',"See all places in the city"),'textlink')+'</p>')
 }
