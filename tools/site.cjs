@@ -11,7 +11,7 @@ const apk=read('js/install.js').match(/downloads\/[\w.-]+\.apk/)[0];
 const dataBundle='js/data/places.js';
 const copy=(from,to)=>{
  if(from===path.join(root,dataBundle))return; // Built from the same five scripts below.
- if(from===path.join(root,'js','paper-en.js'))return emit('js/paper-en.js',paper.client);
+ if(from===path.join(root,'js','paper-en.js'))return emit('js/paper-en.js',paper.webClient);
  // Archive builds stay tracked in git and on the original download host.
  if(from.endsWith('.apk') && from!==path.join(root,apk))return;
  const st=fs.lstatSync(from);assert(!st.isSymbolicLink(),'Unexpected link '+from);

@@ -3,8 +3,8 @@
 (function(factory){
   if(typeof module==='object'&&module.exports)module.exports=factory;
   else window.GTSeo=factory(window.GUIDE,window.PLACES,window.EDITORIAL,window.PHOTOS,window.GT_CLOUD?.base,
-    window.GTLang||window.GTPrefs?.lang||window.GTEN===true,window.GTPaperLocalized||window.GTPaperEnglish,window.GTPaperLanguages,window.GTCuisines);
-})(function createGuideSeo(guide,places,editorial,photos,cloudBase,language='ru',editions={},articleLangs={},cuisines){
+    window.GTLang||window.GTPrefs?.lang||window.GTEN===true,window.GTPaperLocalized||window.GTPaperEnglish,window.GTPaperLanguages,window.GTCuisines,window.GTPaperSearch);
+})(function createGuideSeo(guide,places,editorial,photos,cloudBase,language='ru',editions={},articleLangs={},cuisines,paperSearch={}){
   const copy=typeof module==='object'&&module.exports?require('./guide-copy.js'):window.GTGuideCopy;
   const venueInfo=typeof module==='object'&&module.exports?require('./venue-info.js'):window.GTVenueInfo;
   const cityIntro=typeof module==='object'&&module.exports?require('./city-intro.js'):window.GTCityIntro;
@@ -114,6 +114,19 @@
         };
       });
   };
+  // For a new or edited article prefer complete opening sentences over an
+  // excerpt cut halfway through an ingredient list. Keep the existing fallback
+  // for captions or long, unpunctuated paragraphs.
+  function articleExcerpt(summary){
+    if(summary.length<=167)return summary;
+    const matches=summary.slice(0,168).matchAll(/[.!?…][»”"]?(?=\s)/gu);
+    let prefix='';
+    for(const m of matches){
+      const candidate=summary.slice(0,m.index+m[0].length);
+      if(candidate.length>=50&&!/\b(?:St|Mr|Dr|Nr|Mme|M)\.$/.test(candidate))prefix=candidate;
+    }
+    return prefix||trim(summary);
+  }
   function article(post,urlHere){
     const published=asISO(post.created);
     if(!published)return null;
@@ -133,7 +146,9 @@
     const summary=paragraphs.join(' ')||media.map(m=>m.caption).filter(Boolean).join(' · ');
     const firstSentence=summary.match(/^(.{12,72}?[.!?…])(?:\s|$)/u)?.[1];
     const name=heading||firstSentence?.replace(/\.$/,'')||trim(summary,82)||label+t(' от ',' from ',' del ',' vom ',' du ')+date;
-    const description=trim(summary&&summary!==heading&&summary.length>=65?summary:
+    const entry=paperSearch[post.id];
+    const snippet=entry&&entry.changed===post.changed?entry[lang]:null;
+    const description=snippet?.description||articleExcerpt(summary&&summary!==heading&&summary.length>=65?summary:
       [summary||heading,label+t(' в газете ',' in ',' en ',' in ',' dans ')+brand+t(' за ',' on ',' del ',' vom ',' du ')+date+'.'].filter(Boolean).join(' · '));
     const image=photos[0]?.url||origin+'assets/brand/app-512.png';
     const alt=photos[0]?.photo?.alt||photos[0]?.caption||name;
@@ -148,7 +163,7 @@
     if(photos.length)entity.image=photos.map(m=>m.url);
     if(video)entity.video={'@type':'VideoObject',name:video.caption||name,description,contentUrl:video.url,
       encodingFormat:video.mime,uploadDate:published};
-    return {name,title:trim(name,72),description,entity,image,alt,media,video,published,modified,date,links};
+    return {name,title:snippet?.title||name,description,entity,image,alt,media,video,published,modified,date,links};
   }
   function inCollection(id){
     if(editorial.selections[id])return editorial.selections[id].map(k=>placeById.get(k)).filter(Boolean);

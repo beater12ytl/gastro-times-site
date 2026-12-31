@@ -56,12 +56,28 @@ function publishedPaper(){
       localized[lang][post.id]={title,changed,paragraphs,captions};
     }
   }
-  for(const {id} of news)articleLangs[id]=locales.filter(l=>l==='ru'||localized[l][id]);
+  // Bind editorial snippets to the same public revision as the article.
+  const curated=require('./paper-search.json'),search={};
+  for(const {id,changed} of news){
+    articleLangs[id]=locales.filter(l=>l==='ru'||localized[l][id]);
+    const entry=curated[id];
+    if(!entry||entry.changed!==changed)continue;
+    search[id]={changed};
+    for(const lang of articleLangs[id]){
+      if(!entry[lang])continue;
+      const {title,description}=entry[lang];
+      assert(typeof title==='string'&&title.trim()&&title.length<=70&&
+        typeof description==='string'&&description.trim()&&description.length<=167&&
+        !/…$/.test(description),'Invalid Journal snippet for '+lang+' '+id);
+      search[id][lang]={title,description};
+    }
+  }
   const client="'use strict';\n(()=>{const editions="+safeJSON(localized)+";\n"+
     "window.GTPaperEnglish=editions.en;\n"+
     "window.GTPaperLanguages="+safeJSON(articleLangs)+";\n"+
     "window.GTPaperLocalized=editions[window.GTLang||window.GTPrefs?.lang]||{};\n})();\n";
-  return {news,editions,localized,articleLangs,client};
+  const webClient=client+"window.GTPaperSearch="+safeJSON(search)+";\n";
+  return {news,editions,localized,articleLangs,search,client,webClient};
 }
 function compile(output,transform=html=>html,paper=publishedPaper()){
   const guide=data('config'),places=data('data/places'),editorial=data('data/editorial'),photos=data('data/photos');
@@ -112,7 +128,7 @@ function compile(output,transform=html=>html,paper=publishedPaper()){
     const entries=[];
     const cuisines=createCuisines(contents.guide.cities,contents.places,en.places,lang);
     render(contents,lang,{cuisines,news:paper.news,entries,urls,alternates,titles:new Set(),descriptions:new Set(),articleLangs:paper.articleLangs,
-      editions:paper.localized[lang]||{},cloudBase,write});
+      editions:paper.localized[lang]||{},search:paper.search,cloudBase,write});
     const xml=encodeXML('urlset',entries),file='sitemap-'+lang+'.xml';
     assert(entries.length<=50000&&Buffer.byteLength(xml)<50*1024*1024,'Split '+file+' into smaller files');
     write(file,xml);
@@ -137,9 +153,9 @@ function compile(output,transform=html=>html,paper=publishedPaper()){
   console.log('SEO HTML',urls.size,'pages ('+locales.join(', ')+'),',paper.news.length,'posts,',places.length,'venues,',editorial.routes.length,'routes,',guide.cities.length,'cities, sitemap.xml, robots.txt and 404.html');
   return urls.size;
 }
-function render({guide,places,editorial,photos},lang,{cuisines,news,entries,urls,alternates,titles,descriptions,editions,articleLangs,cloudBase,write}){
+function render({guide,places,editorial,photos},lang,{cuisines,news,entries,urls,alternates,titles,descriptions,editions,articleLangs,search,cloudBase,write}){
   const t=(ru,en,es,de,fr)=>lang==='en'?en:lang==='es'?es:lang==='de'?de:lang==='fr'?fr:ru;
-  const seo=createGuideSeo(guide,places,editorial,photos,cloudBase,lang,editions,articleLangs,cuisines);
+  const seo=createGuideSeo(guide,places,editorial,photos,cloudBase,lang,editions,articleLangs,cuisines,search);
   const {photoMarkup}=require('../js/paper.js').forLanguage(lang);
   const posts=news.map(post=>{
     assert(typeof post.id==='string'&&seo.isPost('paper/'+post.id),'Invalid post identifier');
