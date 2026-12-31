@@ -99,6 +99,7 @@
     ['','Spitzenküche und Degustationsmenüs','Außergewöhnliche Restaurants und Cafés','Restaurants für ein Date oder eine Feier','Cafés und Restaurants zum Frühstücken','Günstige Restaurants und Cafés','Restaurants mit internationaler Küche','Regionale Spezialitäten für unterwegs','Cafés, Bäckereien und Desserts','Geheimtipps und kleine Restaurants im Viertel','Restaurants mit Aussicht oder besonderer Einrichtung'],
     ['','Cuisine gastronomique et menus dégustation','Restaurants et cafés insolites','Restaurants pour un dîner en amoureux ou une fête','Où prendre le petit déjeuner','Où bien manger pour un petit budget','Restaurants et cuisines du monde','Spécialités locales à goûter en voyage','Cafés, boulangeries et pâtisseries','Bonnes adresses de quartier peu connues','Restaurants avec vue ou cadre original']);
   function venueSummary(p,c,cost){
+    if(p.searchDescription)return clean(p.searchDescription);
     const address=clean(p.address).replace(/[.]+$/,'');
     const intro=p.name+(address.toLowerCase().includes(c.name.toLowerCase())?'':(' '+cityIn(c)))+', '+address+'.';
     const dish=clean(p.menuTip?p.reason:p.dish).replace(/[.]+$/,'');

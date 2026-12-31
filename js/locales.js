@@ -18,13 +18,14 @@
   for(const [id,p] of Object.entries(en.places)){
     const row=data.places[id];
     if(!row)throw Error('Missing '+lang+' venue '+id);
-    const [dish,note,reason,description,tip,uncertain]=row;
+    const [dish,note,reason,description,tip,uncertain,searchDescription]=row;
     const {name,address}=p;
     const review=typeof description==='string'?description:
       data.starts[description].replace('{name}',()=>name).replace('{dish}',()=>dish)+
       (tip>=0?' '+tips[tip]:'');
     places[id]={name,address,cuisine:cuisines[p.cuisine],features:p.features.map(f=>features[f]),dish,note:typeof note==='number'?data.labels[note]:note,
-      reason:reason||dish,review,...('uncertain' in p?{uncertain:uncertain||''}:{})};
+      reason:reason||dish,review,...('uncertain' in p?{uncertain:uncertain||''}:{}),
+      ...(searchDescription?{searchDescription}:{})};
   }
   return {places,categories,occasions,categoryIntro,cities,selections,routes};
 });
